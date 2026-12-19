@@ -1,0 +1,115 @@
+{
+  "description": "Shared examples of the observation contract v1 (ADR-0005, ADR-0050). src/contract/observe-v1.ts and the Hermes plugin's parser (hermes-plugin/, O3b) must reach the listed verdict for every file.",
+  "cases": [
+    {
+      "file": "enrol.invalid-version.json",
+      "kind": "enrol",
+      "valid": false
+    },
+    {
+      "file": "enrol.valid-version-unknown.json",
+      "kind": "enrol",
+      "valid": true
+    },
+    {
+      "file": "enrol.valid.json",
+      "kind": "enrol",
+      "valid": true
+    },
+    {
+      "file": "report.invalid-framework.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-interval.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-missing-install-id.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-model-space.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-model-url.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-native-key.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-observation-2.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-provider-upper.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-revision-short.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-sent-at.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-sentence-in-name.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-too-many-skills.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-transport.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-url-connection-name.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-warning-code.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.valid-minimal.json",
+      "kind": "report",
+      "valid": true
+    },
+    {
+      "file": "report.valid-unknown-fields.json",
+      "kind": "report",
+      "valid": true
+    },
+    {
+      "file": "report.valid-unknown-warning-code.json",
+      "kind": "report",
+      "valid": true
+    },
+    {
+      "file": "report.valid.json",
+      "kind": "report",
+      "valid": true
+    }
+  ]
+}

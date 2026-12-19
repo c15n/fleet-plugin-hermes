@@ -1,0 +1,184 @@
+"""The observation contract v1 as the plugin sends it.
+
+Fleet's schema is the source (`contracts/observe/openapi.json`); this is the plugin's own
+check of it, held to Fleet's by the shared examples. Everything the plugin sends passes
+`check_report` first: there is no field for free text, so nothing unforeseen can leave.
+"""
+
+import re
+
+SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+PROVIDER_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+MODEL_ID = re.compile(r"(?!.*//)[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}")
+CODE = re.compile(r"[a-z0-9_]{1,64}")
+SHA256 = re.compile(r"[0-9a-f]{64}")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+UUID = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
+)
+DATETIME = re.compile(
+    r"[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]"
+    r"(:[0-5][0-9](\.[0-9]+)?)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])"
+)
+ENROLMENT_CODE = re.compile(r"fleetenrol_[A-Za-z0-9_-]{43}")
+OBSERVE_TOKEN = re.compile(r"fleetobs_[A-Za-z0-9_-]{43}")
+
+MAX_SKILLS = 300
+MAX_PLUGINS = 100
+MAX_CONNECTIONS = 100
+MAX_CODES = 32
+MAX_COUNT = 100000
+MAX_PROFILES = 1000
+MAX_BODY_BYTES = 64 * 1024
+
+DETECTED_BY = ("user_agent", "image_provenance", "unknown")
+OWN_SOURCES = ("catalog", "git", "local", "unknown")
+PLUGIN_SOURCES = ("catalog", "git", "local", "bundled", "unknown")
+TREES = ("intact", "modified", "unknown")
+TIERS = ("local", "external", "plugin")
+TRANSPORTS = ("stdio", "http", "sse", "unknown")
+
+
+class ContractError(Exception):
+    """A value the contract does not allow: where and which rule, never the value."""
+
+    def __init__(self, path, rule):
+        super().__init__(f"{path}: {rule}")
+        self.path = path
+        self.rule = rule
+
+
+def matches(pattern, value, limit=None):
+    """Whether `value` is a string that is the pattern from its first to its last character."""
+    if not isinstance(value, str) or (limit is not None and len(value) > limit):
+        return False
+    return pattern.fullmatch(value) is not None
+
+
+def _object(value, path):
+    if not isinstance(value, dict):
+        raise ContractError(path, "object")
+    return value
+
+
+def _field(parent, key, path):
+    if key not in parent:
+        raise ContractError(f"{path}.{key}", "required")
+    return parent[key]
+
+
+def _text(parent, key, path, pattern, limit=None, nullable=False):
+    value = _field(parent, key, path)
+    if value is None and nullable:
+        return
+    if not matches(pattern, value, limit):
+        raise ContractError(f"{path}.{key}", "pattern")
+
+
+def _choice(parent, key, path, choices):
+    if _field(parent, key, path) not in choices:
+        raise ContractError(f"{path}.{key}", "enum")
+
+
+def _integer(parent, key, path, low, high):
+    value = _field(parent, key, path)
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise ContractError(f"{path}.{key}", "integer")
+
+
+def _boolean(parent, key, path):
+    if not isinstance(_field(parent, key, path), bool):
+        raise ContractError(f"{path}.{key}", "boolean")
+
+
+def _items(parent, key, path, limit):
+    value = _field(parent, key, path)
+    if not isinstance(value, list) or len(value) > limit:
+        raise ContractError(f"{path}.{key}", "list")
+    return [(item, f"{path}.{key}.{index}") for index, item in enumerate(value)]
+
+
+def _framework(parent, path):
+    framework = _object(_field(parent, "framework", path), f"{path}.framework")
+    _choice(framework, "name", f"{path}.framework", ("hermes",))
+    _text(framework, "version", f"{path}.framework", SEMVER, 64, nullable=True)
+    return framework
+
+
+def check_enrolment(body):
+    """Raise ContractError unless `body` is a valid enrolment request."""
+    body = _object(body, "body")
+    code = _field(body, "code", "body")
+    if not isinstance(code, str) or len(code) > 256:
+        raise ContractError("body.code", "string")
+    _text(body, "native_key", "body", SLUG, 63)
+    _text(body, "install_id", "body", UUID)
+    _framework(body, "body")
+    plugin = _object(_field(body, "plugin", "body"), "body.plugin")
+    _text(plugin, "name", "body.plugin", SLUG, 63)
+    _text(plugin, "version", "body.plugin", SEMVER, 64)
+
+
+def check_report(body):
+    """Raise ContractError unless `body` is a valid report `observation: 1`."""
+    body = _object(body, "body")
+    observation = _field(body, "observation", "body")
+    if isinstance(observation, bool) or observation != 1:
+        raise ContractError("body.observation", "literal")
+    _text(body, "sent_at", "body", DATETIME)
+    _integer(body, "report_interval_seconds", "body", 60, 3600)
+
+    agent = _object(_field(body, "agent", "body"), "body.agent")
+    _text(agent, "native_key", "body.agent", SLUG, 63)
+    framework = _framework(agent, "body.agent")
+    _choice(framework, "detected_by", "body.agent.framework", DETECTED_BY)
+    plugin = _object(_field(agent, "plugin", "body.agent"), "body.agent.plugin")
+    _text(plugin, "name", "body.agent.plugin", SLUG, 63)
+    _text(plugin, "version", "body.agent.plugin", SEMVER, 64)
+    _text(plugin, "revision", "body.agent.plugin", COMMIT, nullable=True)
+    _choice(plugin, "source", "body.agent.plugin", OWN_SOURCES)
+    _choice(plugin, "tree", "body.agent.plugin", TREES)
+
+    deployment = _object(_field(body, "deployment", "body"), "body.deployment")
+    _text(deployment, "install_id", "body.deployment", UUID)
+    _boolean(deployment, "root_profile", "body.deployment")
+    _integer(deployment, "profile_count", "body.deployment", 0, MAX_PROFILES)
+
+    _check_inventory(_object(_field(body, "inventory", "body"), "body.inventory"))
+
+    for item, path in _items(body, "capabilities", "body", MAX_CODES):
+        if not matches(CODE, item):
+            raise ContractError(path, "pattern")
+    for item, path in _items(body, "warnings", "body", MAX_CODES):
+        _text(_object(item, path), "code", path, CODE)
+
+
+def _check_inventory(inventory):
+    path = "body.inventory"
+    skills = _object(_field(inventory, "skills", path), f"{path}.skills")
+    _integer(skills, "bundled_count", f"{path}.skills", 0, MAX_COUNT)
+    _integer(skills, "unlisted_count", f"{path}.skills", 0, MAX_COUNT)
+    for item, at in _items(skills, "items", f"{path}.skills", MAX_SKILLS):
+        skill = _object(item, at)
+        _text(skill, "name", at, NAME)
+        _text(skill, "category", at, NAME, nullable=True)
+        _choice(skill, "tier", at, TIERS)
+        _text(skill, "hash", at, SHA256, nullable=True)
+    for item, at in _items(inventory, "plugins", path, MAX_PLUGINS):
+        plugin = _object(item, at)
+        _text(plugin, "name", at, NAME)
+        _text(plugin, "version", at, SEMVER, 64, nullable=True)
+        _boolean(plugin, "enabled", at)
+        _choice(plugin, "source", at, PLUGIN_SOURCES)
+        _text(plugin, "revision", at, COMMIT, nullable=True)
+    for item, at in _items(inventory, "connections", path, MAX_CONNECTIONS):
+        connection = _object(item, at)
+        _text(connection, "name", at, NAME)
+        _choice(connection, "transport", at, TRANSPORTS)
+        _boolean(connection, "enabled", at)
+    model = _object(_field(inventory, "model", path), f"{path}.model")
+    _text(model, "provider", f"{path}.model", PROVIDER_ID, nullable=True)
+    _text(model, "model", f"{path}.model", MODEL_ID, nullable=True)
+    _text(inventory, "memory_provider", path, NAME, nullable=True)

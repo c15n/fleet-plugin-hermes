@@ -1,0 +1,102 @@
+{
+  "observation": 1,
+  "sent_at": "2026-12-17T18:30:00+01:00",
+  "report_interval_seconds": 300,
+  "agent": {
+    "native_key": "main",
+    "framework": {
+      "name": "hermes",
+      "version": "0.23.3",
+      "detected_by": "user_agent"
+    },
+    "plugin": {
+      "name": "agent-fleet",
+      "version": "0.1.0",
+      "revision": "0123456789abcdef0123456789abcdef01234567",
+      "source": "git",
+      "tree": "intact"
+    }
+  },
+  "deployment": {
+    "install_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+    "root_profile": false,
+    "profile_count": 3
+  },
+  "inventory": {
+    "skills": {
+      "bundled_count": 304,
+      "unlisted_count": 1,
+      "items": [
+        {
+          "name": "release-notes",
+          "category": "writing",
+          "tier": "local",
+          "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "name": "web.search_v2",
+          "category": null,
+          "tier": "external",
+          "hash": null
+        },
+        {
+          "name": "kanban-board",
+          "category": "productivity",
+          "tier": "plugin",
+          "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      ]
+    },
+    "plugins": [
+      {
+        "name": "agent-fleet",
+        "version": "0.1.0",
+        "enabled": true,
+        "source": "git",
+        "revision": "0123456789abcdef0123456789abcdef01234567"
+      },
+      {
+        "name": "disk-cleanup",
+        "version": "2.0.0",
+        "enabled": false,
+        "source": "bundled",
+        "revision": null
+      },
+      {
+        "name": "hand-made",
+        "version": null,
+        "enabled": true,
+        "source": "unknown",
+        "revision": null
+      }
+    ],
+    "connections": [
+      {
+        "name": "https://user:pass@example.com/mcp",
+        "transport": "http",
+        "enabled": true
+      },
+      {
+        "name": "files",
+        "transport": "stdio",
+        "enabled": false
+      }
+    ],
+    "model": {
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-4.5:beta"
+    },
+    "memory_provider": "brain"
+  },
+  "capabilities": [
+    "skills_catalog",
+    "plugin_install_record",
+    "mcp_config",
+    "framework_version"
+  ],
+  "warnings": [
+    {
+      "code": "inventory_name_refused"
+    }
+  ]
+}

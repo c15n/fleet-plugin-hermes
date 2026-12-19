@@ -1,0 +1,1890 @@
+{
+  "observation": 1,
+  "sent_at": "2026-12-17T18:30:00+01:00",
+  "report_interval_seconds": 300,
+  "agent": {
+    "native_key": "main",
+    "framework": {
+      "name": "hermes",
+      "version": "0.23.3",
+      "detected_by": "user_agent"
+    },
+    "plugin": {
+      "name": "agent-fleet",
+      "version": "0.1.0",
+      "revision": "0123456789abcdef0123456789abcdef01234567",
+      "source": "git",
+      "tree": "intact"
+    }
+  },
+  "deployment": {
+    "install_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+    "root_profile": false,
+    "profile_count": 3
+  },
+  "inventory": {
+    "skills": {
+      "bundled_count": 304,
+      "unlisted_count": 1,
+      "items": [
+        {
+          "name": "skill-0",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-1",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-2",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-3",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-4",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-5",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-6",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-7",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-8",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-9",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-10",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-11",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-12",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-13",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-14",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-15",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-16",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-17",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-18",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-19",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-20",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-21",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-22",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-23",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-24",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-25",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-26",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-27",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-28",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-29",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-30",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-31",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-32",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-33",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-34",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-35",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-36",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-37",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-38",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-39",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-40",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-41",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-42",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-43",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-44",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-45",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-46",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-47",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-48",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-49",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-50",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-51",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-52",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-53",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-54",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-55",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-56",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-57",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-58",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-59",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-60",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-61",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-62",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-63",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-64",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-65",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-66",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-67",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-68",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-69",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-70",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-71",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-72",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-73",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-74",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-75",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-76",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-77",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-78",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-79",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-80",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-81",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-82",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-83",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-84",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-85",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-86",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-87",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-88",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-89",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-90",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-91",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-92",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-93",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-94",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-95",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-96",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-97",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-98",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-99",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-100",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-101",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-102",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-103",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-104",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-105",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-106",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-107",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-108",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-109",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-110",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-111",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-112",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-113",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-114",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-115",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-116",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-117",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-118",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-119",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-120",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-121",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-122",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-123",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-124",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-125",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-126",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-127",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-128",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-129",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-130",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-131",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-132",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-133",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-134",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-135",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-136",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-137",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-138",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-139",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-140",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-141",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-142",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-143",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-144",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-145",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-146",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-147",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-148",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-149",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-150",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-151",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-152",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-153",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-154",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-155",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-156",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-157",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-158",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-159",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-160",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-161",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-162",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-163",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-164",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-165",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-166",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-167",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-168",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-169",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-170",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-171",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-172",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-173",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-174",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-175",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-176",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-177",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-178",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-179",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-180",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-181",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-182",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-183",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-184",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-185",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-186",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-187",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-188",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-189",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-190",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-191",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-192",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-193",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-194",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-195",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-196",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-197",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-198",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-199",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-200",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-201",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-202",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-203",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-204",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-205",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-206",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-207",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-208",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-209",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-210",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-211",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-212",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-213",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-214",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-215",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-216",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-217",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-218",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-219",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-220",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-221",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-222",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-223",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-224",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-225",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-226",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-227",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-228",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-229",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-230",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-231",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-232",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-233",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-234",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-235",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-236",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-237",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-238",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-239",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-240",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-241",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-242",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-243",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-244",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-245",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-246",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-247",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-248",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-249",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-250",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-251",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-252",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-253",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-254",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-255",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-256",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-257",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-258",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-259",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-260",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-261",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-262",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-263",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-264",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-265",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-266",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-267",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-268",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-269",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-270",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-271",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-272",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-273",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-274",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-275",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-276",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-277",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-278",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-279",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-280",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-281",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-282",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-283",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-284",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-285",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-286",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-287",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-288",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-289",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-290",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-291",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-292",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-293",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-294",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-295",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-296",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-297",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-298",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-299",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        },
+        {
+          "name": "skill-300",
+          "category": null,
+          "tier": "local",
+          "hash": null
+        }
+      ]
+    },
+    "plugins": [
+      {
+        "name": "agent-fleet",
+        "version": "0.1.0",
+        "enabled": true,
+        "source": "git",
+        "revision": "0123456789abcdef0123456789abcdef01234567"
+      },
+      {
+        "name": "disk-cleanup",
+        "version": "2.0.0",
+        "enabled": false,
+        "source": "bundled",
+        "revision": null
+      },
+      {
+        "name": "hand-made",
+        "version": null,
+        "enabled": true,
+        "source": "unknown",
+        "revision": null
+      }
+    ],
+    "connections": [
+      {
+        "name": "brain",
+        "transport": "http",
+        "enabled": true
+      },
+      {
+        "name": "files",
+        "transport": "stdio",
+        "enabled": false
+      }
+    ],
+    "model": {
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-4.5:beta"
+    },
+    "memory_provider": "brain"
+  },
+  "capabilities": [
+    "skills_catalog",
+    "plugin_install_record",
+    "mcp_config",
+    "framework_version"
+  ],
+  "warnings": [
+    {
+      "code": "inventory_name_refused"
+    }
+  ]
+}
