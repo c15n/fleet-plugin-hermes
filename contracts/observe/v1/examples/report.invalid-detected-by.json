@@ -1,0 +1,43 @@
+{
+  "observation": 1,
+  "sent_at": "2026-12-17T17:30:00Z",
+  "report_interval_seconds": 60,
+  "agent": {
+    "native_key": "default",
+    "framework": {
+      "name": "hermes",
+      "version": "0.22.5",
+      "detected_by": "module_attribute"
+    },
+    "plugin": {
+      "name": "agent-fleet",
+      "version": "0.2.0",
+      "revision": null,
+      "source": "unknown",
+      "tree": "unknown"
+    }
+  },
+  "deployment": {
+    "install_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+    "root_profile": true,
+    "profile_count": 1
+  },
+  "inventory": {
+    "skills": {
+      "bundled_count": 0,
+      "unlisted_count": 0,
+      "items": []
+    },
+    "plugins": [],
+    "connections": [],
+    "model": {
+      "provider": null,
+      "model": null
+    },
+    "memory_provider": null
+  },
+  "capabilities": [
+    "framework_version"
+  ],
+  "warnings": []
+}

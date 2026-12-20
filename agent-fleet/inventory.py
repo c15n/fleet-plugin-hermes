@@ -19,8 +19,10 @@ from pathlib import Path
 from . import PLUGIN_NAME, __version__, contract, state
 
 # The Hermes versions this plugin is tested on: TESTED_FROM <= version < TESTED_BELOW.
-TESTED_FROM = (0, 23, 3)
+TESTED_FROM = (0, 22, 5)
 TESTED_BELOW = (1, 1, 0)
+# Hermes reads an MCP server's `disabled` from this version on; before, only `enabled`.
+MCP_DISABLED_FROM = (0, 23, 2)
 
 IMAGE_PROVENANCE = "/etc/hermes/image-provenance.json"
 TREE_FILE = "TREE.sha256"
@@ -87,28 +89,48 @@ def _release(text):
     return text
 
 
-def framework(ask_hermes=True):
-    """`{name, version, detected_by}`; version None when Hermes cannot say."""
-    if ask_hermes:
-        try:
-            from hermes_cli.version_info import hermes_user_agent
+def _by_user_agent():
+    from hermes_cli.version_info import hermes_user_agent
 
-            version = _release(hermes_user_agent().rpartition("/")[2])
-        except Exception:
-            version = None
+    return hermes_user_agent().rpartition("/")[2]
+
+
+def _by_package_version():
+    """Hermes 0.22.5 has no `hermes_user_agent`. No version publishes this attribute
+    (ADR-0051), so it only answers where the published ways do not."""
+    import hermes_cli.config
+
+    return hermes_cli.__version__
+
+
+def _by_image_provenance():
+    return (state.read_json(IMAGE_PROVENANCE) or {}).get("version")
+
+
+def framework(ask_hermes=True):
+    """`{name, version, detected_by}`; version None when nothing names one. Whatever this
+    Hermes offers is asked in turn; its version decides nothing here."""
+    ways = [("image_provenance", _by_image_provenance)]
+    if ask_hermes:
+        ways[:0] = [("user_agent", _by_user_agent), ("package_version", _by_package_version)]
+    for detected_by, ask in ways:
+        try:
+            version = _release(ask())
+        except Exception:  # a missing surface never costs the report
+            continue
         if version is not None:
-            return {"name": "hermes", "version": version, "detected_by": "user_agent"}
-    provenance = state.read_json(IMAGE_PROVENANCE) or {}
-    version = _release(provenance.get("version"))
-    detected_by = "unknown" if version is None else "image_provenance"
-    return {"name": "hermes", "version": version, "detected_by": detected_by}
+            return {"name": "hermes", "version": version, "detected_by": detected_by}
+    return {"name": "hermes", "version": None, "detected_by": "unknown"}
+
+
+def _parts(version):
+    return tuple(int(part) for part in version.split("."))
 
 
 def version_warning(version):
     if version is None:
         return "framework_version_unknown"
-    parts = tuple(int(part) for part in version.split("."))
-    if TESTED_FROM <= parts < TESTED_BELOW:
+    if TESTED_FROM <= _parts(version) < TESTED_BELOW:
         return None
     return "framework_version_unsupported"
 
@@ -406,7 +428,8 @@ def _on(value, default):
     return default
 
 
-def connections(settings, notes):
+def connections(settings, notes, version):
+    reads_disabled = version is None or _parts(version) >= MCP_DISABLED_FROM
     items = []
     for name, server in _section(settings, "mcp_servers").items():
         if not isinstance(server, dict) or notes.fitting(contract.NAME, name) is None:
@@ -415,7 +438,9 @@ def connections(settings, notes):
             transport = "sse" if server.get("transport") == "sse" else "http"
         else:
             transport = "stdio" if "command" in server else "unknown"
-        on = _on(server.get("enabled"), True) and not _on(server.get("disabled"), False)
+        on = _on(server.get("enabled"), True)
+        if reads_disabled and _on(server.get("disabled"), False):
+            on = False
         items.append({"name": name, "transport": transport, "enabled": on})
     items.sort(key=lambda item: item["name"])
     return _capped(items, contract.MAX_CONNECTIONS, notes)
@@ -515,7 +540,9 @@ def build_report(profile, install_id, interval_seconds, extra_warnings=()):
     inventory = {
         "skills": notes.read("skills_catalog", lambda: skills(profile.home, notes), no_skills),
         "plugins": notes.read("plugins", lambda: plugins(profile.home, settings, notes), []),
-        "connections": notes.read("mcp_config", lambda: connections(settings, notes), []),
+        "connections": notes.read(
+            "mcp_config", lambda: connections(settings, notes, found["version"]), []
+        ),
         "model": model(settings, notes),
         "memory_provider": memory_provider(settings, notes),
     }

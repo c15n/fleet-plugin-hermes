@@ -53,6 +53,48 @@ class Report(PluginCase):
         self.assertEqual(self.codes(body), ["framework_version_unknown", "inventory_partial"])
         self.assertNotIn("skills_catalog", body["capabilities"])
 
+    def without_user_agent(self):
+        """Hermes 0.22.5: the module is there, the function is not."""
+        import sys
+
+        del sys.modules["hermes_cli.version_info"].hermes_user_agent
+
+    def framework(self):
+        body = self.build()
+        found = body["agent"]["framework"]
+        said = "framework_version_unknown" in self.codes(body)
+        self.assertEqual(said, found["version"] is None)
+        self.assertEqual("framework_version" in body["capabilities"], not said)
+        return found["version"], found["detected_by"]
+
+    def test_the_version_from_the_package_when_there_is_no_user_agent(self):
+        self.without_user_agent()
+        self.hermes.package_version = "0.22.5"
+        self.assertEqual(self.framework(), ("0.22.5", "package_version"))
+
+    def test_the_user_agent_is_asked_first(self):
+        self.hermes.package_version = "0.22.5"
+        self.assertEqual(self.framework(), ("0.23.3", "user_agent"))
+
+    def test_the_package_answers_when_the_user_agent_holds_no_version(self):
+        self.hermes.package_version = "0.22.7"
+        for version in ("unknown", "0.0.0", "1.0", "0.23.3; rm"):
+            self.hermes.version = version
+            with self.subTest(version):
+                self.assertEqual(self.framework(), ("0.22.7", "package_version"))
+
+    def test_a_package_without_a_usable_version_leaves_it_to_the_image(self):
+        self.without_user_agent()
+        marker = self.directory / "image-provenance.json"
+        with mock.patch.object(part("inventory"), "IMAGE_PROVENANCE", str(marker)):
+            for value in (None, "0.0.0", "", "v0.22.5", "0.22.5 (local)", 22, OSError("x")):
+                self.hermes.package_version = value
+                with self.subTest(repr(value)):
+                    marker.write_text(json.dumps({"version": "0.22.9"}))
+                    self.assertEqual(self.framework(), ("0.22.9", "image_provenance"))
+                    marker.write_text(json.dumps({"version": "0.0.0"}))
+                    self.assertEqual(self.framework(), (None, "unknown"))
+
     def test_the_version_from_the_image_when_hermes_cannot_say(self):
         self.hermes.version = "unknown"
         marker = self.directory / "image-provenance.json"
@@ -70,7 +112,8 @@ class Report(PluginCase):
 
     def test_a_version_outside_the_tested_range_is_said(self):
         for version, supported in (
-            ("0.23.2", False), ("0.23.3", True), ("0.30.0", True), ("1.0.6", True),
+            ("0.22.4", False), ("0.22.5", True), ("0.22.7", True), ("0.23.2", True),
+            ("0.23.3", True), ("0.30.0", True), ("1.0.6", True),
             ("1.0.99", True), ("1.1.0", False), ("2.0.0", False),
         ):
             self.hermes.version = version
@@ -195,6 +238,28 @@ class Report(PluginCase):
                 ("painter", "0.1.0", True, "local", None),
             ],
         )
+
+    def test_disabled_switches_a_connection_off_only_where_hermes_reads_it(self):
+        servers = {
+            "by-disabled": {"command": "x", "disabled": True},
+            "by-enabled": {"command": "x", "enabled": False},
+            "both": {"command": "x", "enabled": False, "disabled": False},
+            "on": {"command": "x", "disabled": False},
+        }
+        self.configure({"mcp_servers": servers})
+        with mock.patch.object(part("inventory"), "IMAGE_PROVENANCE", "/nonexistent"):
+            for version, on in (
+                ("0.22.5", True), ("0.23.1", True), ("0.23.2", False), ("1.0.6", False),
+                ("unknown", False),  # Hermes cannot say: as the versions since 0.23.2 do
+            ):
+                self.hermes.version = version
+                with self.subTest(version):
+                    found = self.build()["inventory"]["connections"]
+                    switches = {c["name"]: c["enabled"] for c in found}
+                    self.assertEqual(
+                        switches,
+                        {"by-disabled": on, "by-enabled": False, "both": False, "on": True},
+                    )
 
     def test_connections_by_name_transport_and_switch_only(self):
         self.configure(

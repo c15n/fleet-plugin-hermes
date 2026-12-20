@@ -1,6 +1,9 @@
 """What the published plugin may contain (ADR-0003 rule 8, ADR-0050): the standard library,
 and Hermes only through its published plugin API and only when called. No environment, no
-secrets, no real host, no token."""
+secrets, no real host, no token.
+
+Two exceptions, for Hermes' version alone (ADR-0051): `NOT_PUBLISHED` and
+`HERMES_ATTRIBUTES` name them."""
 
 import ast
 import json
@@ -21,6 +24,13 @@ HERMES_IMPORTS = {
     "plugins.plugin_storage": {"plugin_data_dir"},
     "tools.skills_tool": {"find_all_skills", "skill_search_dirs"},
 }
+# Imports a tested version does not list as published: allowed there, and only those.
+NOT_PUBLISHED = {"v0.22.5": {"hermes_cli.version_info:hermes_user_agent"}}
+# Imports a tested version does not have; the plugin asks for them and goes on without.
+NOT_OFFERED = {"v0.22.5": {"hermes_cli.version_info:hermes_user_agent"}}
+# What the plugin reads from a Hermes package itself, not from a module of it. No version
+# publishes it, and Hermes' own validator does not see it.
+HERMES_ATTRIBUTES = {"hermes_cli": {"__version__"}}
 PLUGIN_FILES = {
     "__init__.py", "contract.py", "enrol.py", "host.py", "inventory.py", "lease.py",
     "plugin.yaml", "reporter.py", "state.py", "transport.py",
@@ -45,7 +55,16 @@ def violations(path):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
             top_level -= {id(inner) for inner in ast.walk(node)}
     found = []
+    read = {
+        id(node.value)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.attr in HERMES_ATTRIBUTES.get(node.value.id, ())
+    }
     for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id in HERMES_ATTRIBUTES and id(node) not in read:
+            found.append((node.lineno, f"another use of {node.id}"))
         modules = []
         if isinstance(node, ast.Import):
             modules = [(alias.name, None) for alias in node.names]
@@ -74,6 +93,22 @@ def violations(path):
     return found
 
 
+def published_api(tag):
+    """The plugin API a Hermes version publishes: its `plugin_api.json`, or before 0.23.1 the
+    list its validator carries (`_PUBLIC`)."""
+    listing = tag / "plugin_api.json"
+    if listing.exists():
+        groups = json.loads(listing.read_text("utf-8"))["groups"]
+        return {entry for group in groups for entry in group["entries"]}
+    body = ast.parse((tag / "plugin_validate_private_imports.py").read_text("utf-8")).body
+    (value,) = [
+        node.value
+        for node in body
+        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "_PUBLIC"
+    ]
+    return ast.literal_eval(value.args[0])  # frozenset({...})
+
+
 def _is_regex_compile(node):
     return isinstance(node, ast.Attribute) and ast.unparse(node) == "re.compile"
 
@@ -95,16 +130,17 @@ class Imports(unittest.TestCase):
 
     def test_every_hermes_import_is_in_each_tested_versions_published_api(self):
         tags = sorted(p for p in VENDORED.iterdir() if p.is_dir())
-        self.assertEqual([p.name for p in tags], ["v0.23.3", "v1.0.6"])
+        self.assertEqual([p.name for p in tags], ["v0.22.5", "v0.23.3", "v1.0.6"])
         for tag in tags:
-            groups = json.loads((tag / "plugin_api.json").read_text("utf-8"))["groups"]
-            published = {entry for group in groups for entry in group["entries"]}
-            for module, names in HERMES_IMPORTS.items():
-                for name in names:
-                    with self.subTest(tag=tag.name, name=f"{module}:{name}"):
-                        self.assertTrue(
-                            module in published or f"{module}:{name}" in published
-                        )
+            published = published_api(tag)
+            private = {
+                f"{module}:{name}"
+                for module, names in HERMES_IMPORTS.items()
+                for name in names
+                if module not in published and f"{module}:{name}" not in published
+            }
+            with self.subTest(tag.name):
+                self.assertEqual(private, NOT_PUBLISHED.get(tag.name, set()))
 
     def test_the_checker_sees_each_kind_of_violation(self):
         samples = {
@@ -117,6 +153,9 @@ class Imports(unittest.TestCase):
             "import os\nos.getenv('X')\n": "name getenv",
             "import os\ngetattr(os, 'environ')\n": "name in a string",
             "import subprocess\n": "module subprocess",
+            "def f():\n    import hermes_cli.config\n    hermes_cli.__file__\n": "another use of hermes_cli",
+            "def f():\n    import hermes_cli.config\n    vars(hermes_cli)\n": "another use of hermes_cli",
+            "def f():\n    from hermes_cli import __version__\n": "import hermes_cli:__version__",
             "eval('1')\n": "name eval",
             "import importlib\nimportlib.import_module('x')\n": "name import_module",
         }

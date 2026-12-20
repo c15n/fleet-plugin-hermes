@@ -33,7 +33,7 @@ MAX_COUNT = 100000
 MAX_PROFILES = 1000
 MAX_BODY_BYTES = 64 * 1024
 
-DETECTED_BY = ("user_agent", "image_provenance", "unknown")
+DETECTED_BY = ("user_agent", "package_version", "image_provenance", "unknown")
 OWN_SOURCES = ("catalog", "git", "local", "unknown")
 PLUGIN_SOURCES = ("catalog", "git", "local", "bundled", "unknown")
 TREES = ("intact", "modified", "unknown")

@@ -92,6 +92,7 @@ class FakeHermes:
     def __init__(self, root):
         self.root = Path(root)
         self.version = "0.23.3"
+        self.package_version = None  # `hermes_cli.__version__`; an exception is raised
         self.config = {}
         self.install = self.root.parent / "hermes-install"
         (self.install / "skills").mkdir(parents=True)
@@ -119,6 +120,16 @@ class FakeHermes:
         found = {name: types.ModuleType(name) for name in HERMES_MODULES}
         for name in ("agent", "hermes_cli", "plugins", "tools"):
             found[name].__path__ = []
+
+        def package_attribute(name):
+            """Hermes serves `__version__` this way, reading its install stamp."""
+            if name != "__version__" or self.package_version is None:
+                raise AttributeError(name)
+            if isinstance(self.package_version, Exception):
+                raise self.package_version
+            return self.package_version
+
+        found["hermes_cli"].__getattr__ = package_attribute
 
         def spawn_context_thread(target, *, name, daemon=True, args=(), kwargs=None):
             context = contextvars.copy_context()

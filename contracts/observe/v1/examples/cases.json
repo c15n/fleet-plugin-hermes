@@ -17,6 +17,11 @@
       "valid": true
     },
     {
+      "file": "report.invalid-detected-by.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
       "file": "report.invalid-framework.json",
       "kind": "report",
       "valid": false
@@ -93,6 +98,11 @@
     },
     {
       "file": "report.valid-minimal.json",
+      "kind": "report",
+      "valid": true
+    },
+    {
+      "file": "report.valid-package-version.json",
       "kind": "report",
       "valid": true
     },

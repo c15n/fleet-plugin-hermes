@@ -80,7 +80,7 @@ class Command(PluginCase):
         self.assertEqual(body["code"], CODE)
         self.assertEqual(body["native_key"], "alpha")
         self.assertEqual(body["framework"], {"name": "hermes", "version": "0.23.3"})
-        self.assertEqual(body["plugin"], {"name": "agent-fleet", "version": "0.1.0"})
+        self.assertEqual(body["plugin"], {"name": "agent-fleet", "version": "0.2.0"})
         root_id = (self.profile().data_dir / "install_id").read_text().strip()
         self.assertEqual(body["install_id"], root_id)
         kept = self.enrolment("alpha")

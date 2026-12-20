@@ -4,8 +4,8 @@ Shows a [Hermes](https://github.com/NousResearch/hermes-agent) agent in your own
 which version it runs, which skills, plugins and connections it has. The plugin reports;
 it does not control anything.
 
-- **Hermes:** 0.23.3 or newer. Tested on 0.23.3 and 1.0.6; on a version outside 0.23.3 to
-  1.0.x it still reports and says that the version is untested.
+- **Hermes:** 0.22.5 or newer. Tested on 0.22.5, 0.22.7, 0.23.3 and 1.0.6; on a version
+  outside 0.22.5 to 1.0.x it still reports and says that the version is untested.
 - **Needs:** nothing but Python's standard library, and HTTPS to your Fleet.
 
 ## Know this first
@@ -95,7 +95,7 @@ The enrolment survives an update. Run `unenrol` before removing.
 
 | Sent | Never sent |
 |---|---|
-| Hermes' version, the plugin's version, commit and source | messages, prompts, tool arguments and results |
+| Hermes' version and what named it, the plugin's version, commit and source | messages, prompts, tool arguments and results |
 | the profile's name, a random id of the installation, the number of profiles | other profiles' names |
 | skills: name, category, a hash of the files (hidden files and links left out); Hermes' own untouched skills only as a number | a skill's text or description |
 | plugins: name, version, source, on or off | their settings |
