@@ -10,9 +10,11 @@ import threading
 import time
 import tracemalloc
 import unittest
+import uuid
 from unittest import mock
 
 from tests.support import (
+    AGENT_ID,
     HERMES_MODULES,
     OTHER_TOKEN,
     PLUGIN,
@@ -237,7 +239,8 @@ class Cycle(PluginCase):
         backoff = part("reporter").backoff_seconds
         self.assertEqual(backoff(1, 1), 300)
         self.assertEqual(backoff(1, 900), 900)
-        self.assertEqual(backoff(1, 10**8), 3600)
+        self.assertEqual(backoff(1, 7200), 7200)  # Fleet may ask for more than an hour …
+        self.assertEqual(backoff(1, 10**8), 86400)  # … up to a day (ADR-0053)
         fleet = self.fleet()
         fleet.status, fleet.headers = 429, {"Retry-After": "900"}
         reporter = self.reporter(self.enrolled(fleet.url))
@@ -276,14 +279,15 @@ class Cycle(PluginCase):
 
     def test_a_revoked_token_stops_until_a_new_enrolment(self):
         fleet = self.fleet()
-        fleet.status, fleet.body = 401, {"error": "unauthorized"}
+        fleet.status = 401
+        fleet.body = {"error": "unauthorized", "next": {"action": "stop"}}
         profile = self.enrolled(fleet.url)
         reporter = self.reporter(profile)
         for _ in range(4):
             reporter.cycle()
             self.add_skill(profile.home, f"s{len(fleet.requests)}")
         self.assertEqual(len(fleet.reports()), 1)
-        self.assertEqual(self.log.lines, ["agent-fleet: unauthorized"])
+        self.assertEqual(self.log.lines, ["agent-fleet: revoked"])
         self._release_all()
         self.reporter(profile).cycle()  # a restart does not try the dead token again
         self.assertEqual(len(fleet.reports()), 1)
@@ -293,22 +297,138 @@ class Cycle(PluginCase):
         reporter.cycle()
         self.assertEqual(fleet.reports()[-1].headers["Authorization"], f"Bearer {OTHER_TOKEN}")
 
-    def test_a_refused_report_stops_until_the_plugin_changes(self):
-        for status, code in ((400, "report_refused"), (409, "agent_mismatch"), (413, "report_refused")):
+    def test_a_plain_401_is_asked_again_once_a_day(self):
+        """A token unknown after a rollback or a restore may be valid again (ADR-0053, Q3)."""
+        fleet = self.fleet()
+        fleet.status, fleet.body = 401, {"error": "unauthorized"}
+        profile = self.enrolled(fleet.url)
+        reporter = self.reporter(profile)
+        reporter.cycle()
+        reporter.cycle()
+        self.assertEqual(len(fleet.reports()), 1)
+        self.assertEqual(self.kept(profile)["result"], "unauthorized")
+        wait = reporter._memory["retry_at"] - time.time()
+        self.assertGreaterEqual(wait, 86400 - 5)
+        self.assertLessEqual(wait, 86400 * 1.1 + 5)
+        self.assertNotIn("stopped", reporter._memory)
+        reporter._memory["retry_at"] = time.time() - 1
+        fleet.status, fleet.body = 200, None
+        reporter.cycle()
+        self.assertEqual(len(fleet.reports()), 2)
+        self.assertEqual(self.kept(profile)["result"], "reported")
+
+    def test_a_refused_report_is_retried_never_stopped(self):
+        """0.2.0 stopped here; one slip in Fleet would have silenced every agent (ADR-0053)."""
+        for status, code in (
+            (400, "report_refused"),
+            (404, "status_404"),
+            (409, "agent_mismatch"),
+            (413, "report_refused"),
+        ):
             with self.subTest(status):
                 fleet = self.fleet()
                 fleet.status = status
                 profile = self.enrolled(fleet.url)
                 self._release_all()
-                self.reporter(profile).cycle()
-                self._release_all()
-                self.reporter(profile).cycle()
+                reporter = self.reporter(profile)
+                reporter.cycle()
+                reporter.cycle()  # within the backoff: nothing is sent
                 self.assertEqual(len(fleet.reports()), 1)
                 self.assertEqual(self.kept(profile)["result"], code)
-                self._release_all()
-                with mock.patch.object(part("reporter"), "__version__", "0.1.1"):
-                    self.reporter(profile).cycle()
+                self.assertNotIn("stopped", self.kept(profile))
+                wait = reporter._memory["retry_at"] - time.time()
+                self.assertGreaterEqual(wait, 5 * 60 - 2)
+                self.assertLessEqual(wait, 6 * 60 + 2)
+                reporter._memory["retry_at"] = time.time() - 1
+                fleet.status = 200
+                reporter.cycle()
                 self.assertEqual(len(fleet.reports()), 2)
+                self.assertEqual(self.kept(profile)["result"], "reported")
+
+    def test_fleet_says_sleep_and_the_plugin_waits_that_long(self):
+        fleet = self.fleet()
+        fleet.body = {"next": {"action": "sleep", "seconds": 86400}}
+        profile = self.enrolled(fleet.url)
+        reporter = self.reporter(profile)
+        reporter.cycle()
+        self.add_skill(profile.home, "changed-meanwhile")
+        reporter.cycle()  # a change does not wake it
+        self.assertEqual(len(fleet.reports()), 1)
+        self.assertEqual(self.kept(profile)["result"], "sleeping")
+        wait = reporter._memory["retry_at"] - time.time()
+        self.assertGreaterEqual(wait, 86400 - 5)
+        self.assertLessEqual(wait, 86400 * 1.1 + 5)
+        self._release_all()
+        self.reporter(profile).cycle()  # a restart keeps the sleep
+        self.assertEqual(len(fleet.reports()), 1)
+        fleet.body = None
+        self._release_all()
+        reporter._memory["retry_at"] = time.time() - 1
+        reporter.cycle()
+        self.assertEqual(len(fleet.reports()), 2)
+        self.assertEqual(self.kept(profile)["result"], "reported")
+
+    def test_a_moved_clock_never_extends_a_sleep(self):
+        fleet = self.fleet()
+        fleet.body = {"next": {"action": "sleep", "seconds": 600}}
+        profile = self.enrolled(fleet.url)
+        self.reporter(profile).cycle()
+        kept = self.kept(profile)
+        kept["retry_at"] = time.time() + 10 * 86400  # the clock moved back ten days
+        part("state").write_json(profile.data_dir / "state.json", kept)
+        fleet.body = None
+        self._release_all()
+        self.reporter(profile).cycle()
+        self.assertEqual(len(fleet.reports()), 2)
+
+    def test_a_sleep_outside_the_bounds_or_an_unknown_action_is_ignored(self):
+        for answer in (
+            {"next": {"action": "sleep", "seconds": 5}},
+            {"next": {"action": "sleep", "seconds": 10**9}},
+            {"next": {"action": "sleep", "seconds": "86400"}},
+            {"next": {"action": "sleep", "seconds": True}},
+            {"next": {"action": "dance", "seconds": 600}},
+            {"next": "sleep"},
+            {"next": {"action": "stop"}},  # stop belongs to a 401 only
+        ):
+            with self.subTest(answer=answer):
+                fleet = self.fleet()
+                fleet.body = answer
+                profile = self.enrolled(fleet.url)
+                self._release_all()
+                reporter = self.reporter(profile)
+                reporter.cycle()
+                self.assertEqual(self.kept(profile)["result"], "reported")
+                self.assertNotIn("retry_at", reporter._memory)
+                self.assertNotIn("stopped", reporter._memory)
+
+    def test_a_new_plugin_version_asks_at_once(self):
+        fleet = self.fleet()
+        fleet.body = {"next": {"action": "sleep", "seconds": 86400}}
+        profile = self.enrolled(fleet.url)
+        self.reporter(profile).cycle()
+        fleet.body = None
+        self._release_all()
+        with mock.patch.object(part("reporter"), "__version__", "9.9.9"):
+            self.reporter(profile).cycle()
+        self.assertEqual(len(fleet.reports()), 2)
+
+    def test_a_copied_enrolment_is_not_used(self):
+        """`hermes profile create --clone-all` copies plugin-data: the clone must not report
+        with its source's token (ADR-0053)."""
+        fleet = self.fleet()
+        source = self.enrolled(fleet.url, name="default")
+        state = part("state")
+        clone = self.profile("clone")
+        clone.data_dir.mkdir(parents=True, exist_ok=True)
+        enrolment = state.Enrolment(fleet.url, TOKEN, AGENT_ID, str(uuid.uuid4()), "default")
+        state.write_json(clone.data_dir / state.ENROLMENT_FILE, enrolment.to_json())
+        with self.hermes.scope("clone"):
+            self.reporter(clone).cycle()
+        self.assertEqual(fleet.reports(), [])
+        self.assertIn("agent-fleet: enrolment_of_another_profile", self.log.lines)
+        self.assertIsNone(state.load_enrolment(clone.data_dir, "clone"))
+        self.assertIsNotNone(state.load_enrolment(source.data_dir, "default"))
 
     def test_an_answer_that_is_not_fleets_is_a_failure(self):
         fleet = self.fleet()

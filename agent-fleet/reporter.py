@@ -3,6 +3,12 @@ or the interval is over.
 
 It runs inside somebody else's process. Every cycle is wrapped, every wait can be
 interrupted, every failure becomes a constant code that is logged once and waited out.
+
+When to ask Fleet again (ADR-0053): Fleet's answer may say `sleep` (a 200) or `stop` (a 401,
+only for a token Fleet revoked). Everything else that is not a 200 is waited out and tried
+again, never given up: after a rollback or a slip in the contract the agent comes back by
+itself. Waits are kept in seconds next to the time they end, so a clock that moves cannot
+stretch them.
 """
 
 import logging
@@ -21,12 +27,15 @@ FIRST_DELAY_SECONDS = 30  # commands, cron and kanban workers are gone by then
 CYCLE_SECONDS = 60
 BACKOFF_FIRST_SECONDS = 5 * 60
 BACKOFF_LAST_SECONDS = 60 * 60
+DAY_SECONDS = 24 * 60 * 60
+SLEEP_MIN_SECONDS = 60
+SLEEP_MAX_SECONDS = 7 * DAY_SECONDS
 DEFAULT_INTERVAL_MINUTES = 5
 
 USER_AGENT = f"fleet-plugin-hermes/{__version__}"
 
-# Answers that repeating the same report cannot change.
-_STOPPING = {400: "report_refused", 401: "unauthorized", 409: "agent_mismatch", 413: "report_refused"}
+# How a refusal is named in the log and in state.json; each is waited out, none stops.
+_REFUSED = {400: "report_refused", 409: "agent_mismatch", 413: "report_refused"}
 
 
 def interval_minutes(value):
@@ -37,12 +46,37 @@ def interval_minutes(value):
 
 
 def backoff_seconds(failures, retry_after=None):
-    """5, 10, 20, 40, 60 minutes with up to a fifth more, or what Fleet asks within 5 to 60."""
+    """5, 10, 20, 40, 60 minutes with up to a fifth more, or what Fleet asks within five
+    minutes and a day."""
     if retry_after is not None:
-        return min(max(retry_after, BACKOFF_FIRST_SECONDS), BACKOFF_LAST_SECONDS)
+        return min(max(retry_after, BACKOFF_FIRST_SECONDS), DAY_SECONDS)
     base = BACKOFF_FIRST_SECONDS * 2 ** min(max(failures, 1) - 1, 8)
     spread = 1 + random.random() / 5  # not a secret: only keeps agents from retrying together
     return min(base * spread, BACKOFF_LAST_SECONDS)
+
+
+def sleep_seconds(answer):
+    """The seconds of Fleet's `next: {action: "sleep", seconds}`, or None for anything else."""
+    found = answer.get("next") if isinstance(answer, dict) else None
+    if not isinstance(found, dict) or found.get("action") != "sleep":
+        return None
+    seconds = found.get("seconds")
+    if isinstance(seconds, bool) or not isinstance(seconds, int):
+        return None
+    if not SLEEP_MIN_SECONDS <= seconds <= SLEEP_MAX_SECONDS:
+        return None
+    return seconds
+
+
+def says_stop(answer):
+    """Whether a 401 carries Fleet's `next: {action: "stop"}` (a token it revoked)."""
+    found = answer.get("next") if isinstance(answer, dict) else None
+    return isinstance(found, dict) and found.get("action") == "stop"
+
+
+def _spread(seconds):
+    """Up to a tenth later: agents told to wait together do not come back together."""
+    return seconds * (1 + random.random() / 10)
 
 
 class Reporter:
@@ -98,9 +132,10 @@ class Reporter:
             self._lease = Lease(directory / state.LEASE_FILE)
         if not self._lease.acquire():
             return  # another process reports for this profile; asked again next cycle
-        enrolment = state.load_enrolment(directory)
+        enrolment = state.load_enrolment(directory, self._profile.native_key)
         if enrolment is None:
-            self._log("not_enrolled")
+            copied = state.load_enrolment(directory) is not None
+            self._log("enrolment_of_another_profile" if copied else "not_enrolled", copied)
             return
         self._recall(directory, enrolment)
         if self._memory.get("stopped") is not None or self._waiting():
@@ -122,21 +157,31 @@ class Reporter:
         self._sent_at = self._signature = None
         kept = state.read_json(directory / state.STATE_FILE) or {}
         memory = {}
-        if kept.get("enrolment_id") == enrolment.enrolment_id:
-            for key, kind in (("failures", int), ("retry_at", (int, float)), ("stopped", str)):
+        # A new enrolment or a new plugin version asks at once (ADR-0053).
+        if (
+            kept.get("enrolment_id") == enrolment.enrolment_id
+            and kept.get("plugin_version") == __version__
+        ):
+            for key, kind in (
+                ("failures", int),
+                ("retry_at", (int, float)),
+                ("wait", (int, float)),
+                ("stopped", str),
+            ):
                 if isinstance(kept.get(key), kind) and not isinstance(kept.get(key), bool):
                     memory[key] = kept[key]
-            if not contract.matches(contract.CODE, memory.get("stopped", "ok")):
-                memory.pop("stopped")
-            stopped_here = kept.get("plugin_version") == __version__
-            if memory.get("stopped") != "unauthorized" and not stopped_here:
-                memory.pop("stopped", None)  # a new version may report what the old could not
+            if memory.get("stopped") != "revoked":
+                memory.pop("stopped", None)
         self._memory = memory
 
     def _waiting(self):
-        retry_at = self._memory.get("retry_at")
-        # A time further away than the longest wait is a clock that moved: do not wait for it.
-        return retry_at is not None and 0 < retry_at - time.time() <= BACKOFF_LAST_SECONDS
+        """Whether the last wait still runs. Its end further away than its own length (with a
+        tenth's spread) is a clock that moved: then it is over."""
+        retry_at, wait = self._memory.get("retry_at"), self._memory.get("wait")
+        if retry_at is None:
+            return False
+        longest = min(wait, SLEEP_MAX_SECONDS) * 1.1 + 60 if wait else BACKOFF_LAST_SECONDS
+        return 0 < retry_at - time.time() <= longest
 
     def _report(self, directory, enrolment, interval_seconds):
         from . import inventory, transport
@@ -166,16 +211,24 @@ class Reporter:
             return
         if answer.status == 200 and answer.body is not None:
             self._sent_at = time.monotonic()
-            self._memory = {}
-            self._remember(directory, "reported")
-        elif answer.status in _STOPPING:
-            code = _STOPPING[answer.status]
-            self._memory = {"stopped": code}
-            self._remember(directory, code, problem=True)
+            seconds = sleep_seconds(answer.body)
+            if seconds is None:
+                self._memory = {}
+                self._remember(directory, "reported")
+            else:
+                self._wait(directory, "sleeping", seconds, failures=0)
         elif answer.status == 200:
             self._failed(directory, "answer_invalid")
+        elif answer.status == 401 and says_stop(answer.body):
+            self._memory = {"stopped": "revoked"}
+            self._remember(directory, "revoked", problem=True)
+        elif answer.status == 401:
+            # Unknown to Fleet now; after a rollback or a restore it may be valid again.
+            failures = min(self._memory.get("failures", 0) + 1, 1000)
+            self._wait(directory, "unauthorized", DAY_SECONDS, failures, problem=True)
         else:
-            self._failed(directory, f"status_{answer.status}", answer.retry_after)
+            code = _REFUSED.get(answer.status, f"status_{answer.status}")
+            self._failed(directory, code, answer.retry_after)
 
     def _lease_in_memory(self):
         return self._lease is not None and self._lease.in_memory
@@ -183,8 +236,15 @@ class Reporter:
     def _failed(self, directory, code, retry_after=None):
         failures = min(self._memory.get("failures", 0) + 1, 1000)
         wait = backoff_seconds(failures, retry_after)
-        self._memory = {"failures": failures, "retry_at": time.time() + wait}
+        self._memory = {"failures": failures, "retry_at": time.time() + wait, "wait": wait}
         self._remember(directory, code, problem=True)
+
+    def _wait(self, directory, code, seconds, failures, problem=False):
+        wait = _spread(seconds)
+        self._memory = {"retry_at": time.time() + wait, "wait": wait}
+        if failures:
+            self._memory["failures"] = failures
+        self._remember(directory, code, problem)
 
     def _remember(self, directory, code, problem=False):
         self._log(code, problem)

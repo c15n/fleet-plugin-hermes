@@ -37,6 +37,16 @@ _MANIFEST_VERSION = re.compile(
 )
 _MANIFESTS = ("plugin.yaml", "plugin.yml", "plugin.json")
 
+# Hermes' keys of plugins that left its core, which it still reads as the plugin they became
+# (`hermes_cli/left_core_migration.py`, `LEFT_CORE`, 0.22.5 on). Not part of its plugin API:
+# copied here, by name only (ADR-0053).
+LEGACY_PLUGIN_KEYS = {"observability/langfuse": "langfuse"}
+
+# Hermes' own records in a profile's skills directory (`tools/skills_sync.py`,
+# `tools/skills_hub.py`): what it bundled, and what came from a skills hub.
+BUNDLED_MANIFEST = Path(".bundled_manifest")
+HUB_LOCK = Path(".hub") / "lock.json"
+
 
 class Notes:
     """The capabilities and warnings of one report."""
@@ -234,6 +244,27 @@ class _Located:
         self.tier = tier
 
 
+def _records(local):
+    """Names Hermes' own records give the profile's skills: `(bundled, hub)`. Names only;
+    a record that cannot be read gives nothing (ADR-0053)."""
+    bundled = set()
+    data = state.read_bytes(local / BUNDLED_MANIFEST, 1024 * 1024)
+    for line in (data or b"").decode("utf-8", "replace").splitlines():
+        name = line.partition(":")[0].strip()
+        if name:
+            bundled.add(name)
+    hub = set()
+    installed = (state.read_json(local / HUB_LOCK, 1024 * 1024) or {}).get("installed")
+    if isinstance(installed, dict):
+        for name, entry in installed.items():
+            if isinstance(name, str):
+                hub.add(name)
+            path = entry.get("install_path") if isinstance(entry, dict) else None
+            if isinstance(path, str) and path.strip("/"):
+                hub.add(path.rstrip("/").rpartition("/")[2])
+    return bundled, hub
+
+
 def _locate_skills(roots, local, home):
     """Where each listed skill lies, by category and name; the first root wins, as in Hermes."""
     found = {}
@@ -261,7 +292,11 @@ def skills(home, notes):
     except Exception:
         bundled = None
         notes.warnings.add("bundled_skills_unavailable")
-    items, bundled_count, unlisted = [], 0, 0
+    try:
+        hermes_named, hub_named = _records(local)
+    except Exception:
+        hermes_named, hub_named = set(), set()
+    items, bundled_count, bundled_names, unlisted = [], 0, set(), 0
     for row in find_all_skills():
         name, category = row.get("name"), row.get("category")
         place = located.get((category, name))
@@ -272,15 +307,24 @@ def skills(home, notes):
                 original = bundled / place.relative
                 if original.is_dir() and directory_hash(original) == digest:
                     bundled_count += 1
+                    if contract.matches(contract.NAME, name):
+                        bundled_names.add(name)
                     continue
         if notes.fitting(contract.NAME, name) is None:
             unlisted += 1
             continue
+        tier = place.tier if place is not None else "local"
+        if tier == "local":
+            folder = place.directory.name if place is not None else None
+            if name in hermes_named or folder in hermes_named:
+                tier = "hermes"
+            elif name in hub_named or folder in hub_named:
+                tier = "hub"
         items.append(
             {
                 "name": name,
                 "category": notes.fitting(contract.NAME, category),
-                "tier": place.tier if place is not None else "local",
+                "tier": tier,
                 "hash": digest,
             }
         )
@@ -293,6 +337,7 @@ def skills(home, notes):
         "bundled_count": min(bundled_count, contract.MAX_COUNT),
         "unlisted_count": min(unlisted, contract.MAX_COUNT),
         "items": items,
+        "bundled_names": sorted(bundled_names)[: contract.MAX_BUNDLED_NAMES],
     }
 
 
@@ -361,19 +406,30 @@ def _names(value):
     return {item for item in value if isinstance(item, str)}
 
 
+def _legacy_keys(key):
+    """Hermes' old keys that name the plugin `key` (ADR-0053)."""
+    bare = key.rpartition("/")[2]
+    return {old for old, new in LEGACY_PLUGIN_KEYS.items() if new in (key, bare)}
+
+
 def plugins(home, settings, notes):
     section = _section(settings, "plugins")
     enabled, disabled = _names(section.get("enabled")), _names(section.get("disabled"))
+    # A memory provider is an "exclusive" plugin: Hermes switches it on by `memory.provider`
+    # and never lists it in `plugins.enabled` (ADR-0053).
+    memory = _section(settings, "memory").get("provider")
+    memory = memory if isinstance(memory, str) and memory else None
     records = _install_record(home)
     items, seen = [], set()
 
     def add(key, directory, source, revision):
         bare = key.rpartition("/")[2]
-        seen.update((key, bare))
+        seen.update((key, bare, *_legacy_keys(key)))
         name = notes.fitting(contract.NAME, bare)
         if name is None:
             return
-        on = bool({key, bare} & enabled) and not {key, bare} & disabled
+        names = {key, bare, *_legacy_keys(key)}
+        on = (bool(names & enabled) or memory in (key, bare)) and not names & disabled
         version = _plugin_version(directory) if directory is not None else None
         items.append(
             {"name": name, "version": version, "enabled": on, "source": source, "revision": revision}
@@ -383,7 +439,11 @@ def plugins(home, settings, notes):
         source, revision = _provenance(records.get(directory.name), directory)
         add(key, directory, source, revision)
     shipped = _shipped_plugins()
-    for key in sorted(enabled):
+    wanted = {LEGACY_PLUGIN_KEYS.get(key, key) for key in enabled}
+    if memory is not None and ".." not in memory and "/" not in memory and shipped is not None:
+        if (shipped / "memory" / memory).is_dir() and memory not in seen:
+            add(f"memory/{memory}", shipped / "memory" / memory, "bundled", None)
+    for key in sorted(wanted):
         if key in seen:
             continue
         directory = shipped / key if shipped is not None and ".." not in key else None
@@ -506,15 +566,62 @@ def own_plugin(home):
     }
 
 
-def profile_count(root):
-    """How many profiles the installation has, the default one included. Never their names."""
-    count = 1
+def named_profiles(root):
+    """The installation's live named profiles, sorted: Hermes' own test of a profile
+    (`hermes_constants.named_profile_is_live`: an identity file, not deleted)."""
+    from hermes_constants import named_profile_is_live
+
+    found = []
     try:
         with os.scandir(root / "profiles") as entries:
-            count += sum(1 for e in entries if not e.name.startswith(".") and e.is_dir())
+            for entry in entries:
+                if entry.name.startswith(".") or not entry.is_dir(follow_symlinks=False):
+                    continue
+                if named_profile_is_live(entry.path):
+                    found.append(entry.name)
+                if len(found) >= contract.MAX_PROFILES:
+                    break
     except OSError:
         pass
-    return min(count, contract.MAX_PROFILES)
+    return sorted(found)
+
+
+def profile_count(root):
+    """How many profiles the installation has, the default one included."""
+    try:
+        named = len(named_profiles(root))
+    except Exception:  # an older or changed Hermes: every directory, as 0.2.0 counted
+        named = 0
+        try:
+            with os.scandir(root / "profiles") as entries:
+                named = sum(1 for e in entries if not e.name.startswith(".") and e.is_dir())
+        except OSError:
+            pass
+    return min(1 + named, contract.MAX_PROFILES)
+
+
+def unobserved(root):
+    """The live named profiles that do not report, and why (ADR-0052). Sent by the root
+    profile only. A name never leaves unless it fits Hermes' own profile-name grammar."""
+    found = []
+    for name in named_profiles(root):
+        if not contract.matches(contract.PROFILE_NAME, name):
+            continue
+        if not contract.matches(contract.SLUG, name, 63):
+            found.append({"name": name, "reason": "name_unsupported"})
+            continue
+        home = root / "profiles" / name
+        installed = home / "plugins" / PLUGIN_NAME
+        if not any((installed / manifest).is_file() for manifest in _MANIFESTS):
+            found.append({"name": name, "reason": "plugin_missing"})
+            continue
+        directory = home / "plugin-data" / PLUGIN_NAME
+        kept = state.read_json(directory / state.STATE_FILE) or {}
+        if state.load_enrolment(directory, name) is None or kept.get("stopped") == "revoked":
+            found.append({"name": name, "reason": "not_enrolled"})
+        if len(found) >= contract.MAX_UNOBSERVED:
+            break
+    return found
 
 
 # ---- the report ----------------------------------------------------------------------------
@@ -546,16 +653,21 @@ def build_report(profile, install_id, interval_seconds, extra_warnings=()):
         "model": model(settings, notes),
         "memory_provider": memory_provider(settings, notes),
     }
+    deployment = {
+        "install_id": install_id,
+        "root_profile": profile.is_root,
+        "profile_count": profile_count(profile.root),
+    }
+    if profile.is_root:
+        deployment["unobserved"] = notes.read(
+            "profiles", lambda: unobserved(profile.root), []
+        )
     body = {
         "observation": 1,
         "sent_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "report_interval_seconds": interval_seconds,
         "agent": {"native_key": profile.native_key, "framework": found, "plugin": own},
-        "deployment": {
-            "install_id": install_id,
-            "root_profile": profile.is_root,
-            "profile_count": profile_count(profile.root),
-        },
+        "deployment": deployment,
         "inventory": inventory,
         "capabilities": sorted(notes.capabilities),
         "warnings": [{"code": code} for code in sorted(notes.warnings)],
@@ -573,7 +685,12 @@ def fit(body):
     if size <= contract.MAX_BODY_BYTES:
         return body
     inventory = body["inventory"]
-    lists = [inventory["skills"]["items"], inventory["plugins"], inventory["connections"]]
+    lists = [
+        inventory["skills"]["items"],
+        inventory["plugins"],
+        inventory["connections"],
+        inventory["skills"].get("bundled_names", []),
+    ]
     if {"code": "inventory_truncated"} not in body["warnings"]:
         body["warnings"].append({"code": "inventory_truncated"})
         body["warnings"].sort(key=lambda warning: warning["code"])
@@ -606,6 +723,15 @@ def signature(profile):
 
     note(profile.home / "config.yaml")
     note(profile.root / "profiles")
+    if profile.is_root:  # what `unobserved` is made from
+        try:
+            for name in named_profiles(profile.root):
+                home = profile.root / "profiles" / name
+                note(home / "plugins" / PLUGIN_NAME)
+                # Not its state.json: that changes with every report of the sibling.
+                note(home / "plugin-data" / PLUGIN_NAME / state.ENROLMENT_FILE)
+        except Exception:
+            pass
     note(profile.home / "plugins" / ".install-metadata.json")
     for _key, directory in _plugin_dirs(profile.home / "plugins"):
         for manifest in _MANIFESTS:
@@ -616,6 +742,8 @@ def signature(profile):
         roots = [profile.home / "skills"]
     for root in roots:
         note(root)
+        note(root / BUNDLED_MANIFEST)
+        note(root / HUB_LOCK)
         for directory in _skill_dirs(root):
             note(directory)
             note(directory / "SKILL.md")

@@ -38,8 +38,9 @@ class Report(PluginCase):
         self.assertEqual(body["warnings"], [])
         self.assertEqual(
             body["capabilities"],
-            ["config", "framework_version", "mcp_config", "plugins", "skills_catalog"],
+            ["config", "framework_version", "mcp_config", "plugins", "profiles", "skills_catalog"],
         )
+        self.assertEqual(body["deployment"]["unobserved"], [])
 
     def test_hermes_without_any_of_its_functions_is_a_partial_report(self):
         import sys
@@ -329,6 +330,169 @@ class Report(PluginCase):
         before = json.dumps(value)
         self.build()
         self.assertEqual(json.dumps(value), before)
+
+
+class Origins(Report):
+    """What 0.3.0 says about where skills and plugins come from (ADR-0053)."""
+
+    def install(self, home, path, manifest):
+        directory = home / "plugins" / path
+        directory.mkdir(parents=True)
+        (directory / "plugin.yaml").write_text(manifest)
+
+    def test_hermes_records_name_the_tiers_hermes_and_hub(self):
+        home = self.hermes.profile_home()
+        self.add_skill(home, "media/yuanbao")
+        self.add_skill(home, "github-auth")
+        self.add_skill(home, "docs/pdf-tools", name="pdf-tools")
+        self.add_skill(home, "own-skill")
+        (home / "skills/.bundled_manifest").write_text("yuanbao:abc\ngithub-auth:def\n")
+        (home / "skills/.hub").mkdir()
+        (home / "skills/.hub/lock.json").write_text(
+            json.dumps({"installed": {"pdf": {"install_path": "docs/pdf-tools"}}})
+        )
+        tiers = {s["name"]: s["tier"] for s in self.build()["inventory"]["skills"]["items"]}
+        self.assertEqual(
+            tiers,
+            {"yuanbao": "hermes", "github-auth": "hermes", "pdf-tools": "hub", "own-skill": "local"},
+        )
+
+    def test_damaged_records_cost_nothing_but_the_tier(self):
+        home = self.hermes.profile_home()
+        self.add_skill(home, "own-skill")
+        (home / "skills/.bundled_manifest").write_bytes(b"\xff" * 100)
+        (home / "skills/.hub").mkdir()
+        (home / "skills/.hub/lock.json").write_text('{"installed": [1, 2]}')
+        body = self.build()
+        self.assertEqual(
+            [(s["name"], s["tier"]) for s in body["inventory"]["skills"]["items"]],
+            [("own-skill", "local")],
+        )
+        self.assertNotIn("inventory_partial", self.codes(body))
+
+    def test_bundled_skills_are_named_as_well_as_counted(self):
+        home = self.hermes.profile_home()
+        for path in ("media/image", "media/video"):
+            self.add_skill(home, path)
+            shutil.copytree(home / "skills" / path, self.hermes.install / "skills" / path)
+        skills = self.build()["inventory"]["skills"]
+        self.assertEqual(skills["bundled_count"], 2)
+        self.assertEqual(skills["bundled_names"], ["image", "video"])
+
+    def test_a_memory_provider_plugin_is_enabled(self):
+        """Brian's `brain`: Hermes switches it on by memory.provider, never plugins.enabled."""
+        home = self.hermes.profile_home()
+        self.install(home, "brain", "name: brain\nversion: 1.0.0\nkind: exclusive\n")
+        self.configure({"memory": {"provider": "brain"}, "plugins": {"enabled": []}})
+        plugins = {p["name"]: p["enabled"] for p in self.build()["inventory"]["plugins"]}
+        self.assertEqual(plugins, {"brain": True})
+
+    def test_a_shipped_memory_provider_is_listed_once(self):
+        (self.hermes.install / "plugins/memory/honcho").mkdir(parents=True)
+        self.configure({"memory": {"provider": "honcho"}})
+        plugins = [(p["name"], p["enabled"], p["source"]) for p in self.build()["inventory"]["plugins"]]
+        self.assertEqual(plugins, [("honcho", True, "bundled")])
+
+    def test_langfuse_once_whatever_its_keys(self):
+        """Hermes reads `observability/langfuse` as the `langfuse` plugin that left core."""
+        cases = (
+            (["langfuse", "observability/langfuse"], True),
+            (["observability/langfuse"], True),  # 0.2.0 said off, and listed it twice
+            (["langfuse"], True),
+            ([], False),
+        )
+        for enabled, on in cases:
+            with self.subTest(enabled=enabled):
+                home = self.hermes.profile_home()
+                shutil.rmtree(home / "plugins", ignore_errors=True)
+                self.install(home, "langfuse", "name: langfuse\nversion: 0.4.0\n")
+                self.configure({"plugins": {"enabled": enabled}})
+                plugins = [(p["name"], p["enabled"]) for p in self.build()["inventory"]["plugins"]]
+                self.assertEqual(plugins, [("langfuse", on)])
+
+    def test_the_old_key_alone_without_the_plugin_is_one_unknown_row(self):
+        self.configure({"plugins": {"enabled": ["observability/langfuse"]}})
+        plugins = [(p["name"], p["enabled"], p["source"]) for p in self.build()["inventory"]["plugins"]]
+        self.assertEqual(plugins, [("langfuse", True, "unknown")])
+
+    def test_a_disabled_old_key_switches_the_plugin_off(self):
+        home = self.hermes.profile_home()
+        self.install(home, "langfuse", "name: langfuse\n")
+        self.configure({"plugins": {"enabled": ["langfuse"], "disabled": ["observability/langfuse"]}})
+        self.assertEqual(
+            [(p["name"], p["enabled"]) for p in self.build()["inventory"]["plugins"]],
+            [("langfuse", False)],
+        )
+
+
+class Profiles(Report):
+    """Only live profiles count; the root profile names the ones that do not report
+    (ADR-0052)."""
+
+    def plugin_in(self, name):
+        home = self.hermes.profile_home(name)
+        directory = home / "plugins" / "agent-fleet"
+        directory.mkdir(parents=True)
+        (directory / "plugin.yaml").write_text("name: agent-fleet\nversion: 0.3.0\n")
+        return home
+
+    def test_only_live_profiles_count(self):
+        self.hermes.profile_home("alpha")
+        (self.hermes.root / "profiles/cache").mkdir(parents=True)  # no identity file
+        self.hermes.profile_home("gone")
+        (self.hermes.root / "profiles/.deleted").mkdir()
+        (self.hermes.root / "profiles/.deleted/gone").write_text("deleted\n")
+        body = self.build()
+        self.assertEqual(body["deployment"]["profile_count"], 2)
+        self.assertEqual(
+            body["deployment"]["unobserved"], [{"name": "alpha", "reason": "plugin_missing"}]
+        )
+
+    def test_the_root_names_each_sibling_that_does_not_report_and_why(self):
+        fleet = self.fleet()
+        self.hermes.profile_home("no-plugin")
+        self.plugin_in("not-enrolled")
+        self.plugin_in("reporting")
+        self.enrolled(fleet.url, "reporting")
+        revoked = self.plugin_in("revoked-one")
+        self.enrolled(fleet.url, "revoked-one")
+        part("state").write_json(
+            revoked / "plugin-data/agent-fleet/state.json", {"stopped": "revoked"}
+        )
+        self.hermes.profile_home("my_profile")
+        body = self.build()
+        self.assertEqual(
+            body["deployment"]["unobserved"],
+            [
+                {"name": "my_profile", "reason": "name_unsupported"},
+                {"name": "no-plugin", "reason": "plugin_missing"},
+                {"name": "not-enrolled", "reason": "not_enrolled"},
+                {"name": "revoked-one", "reason": "not_enrolled"},
+            ],
+        )
+        self.assertNotIn("unobserved", self.build("reporting")["deployment"])
+
+    def test_a_copied_enrolment_counts_as_not_enrolled(self):
+        fleet = self.fleet()
+        home = self.plugin_in("clone")
+        state = part("state")
+        (home / "plugin-data/agent-fleet").mkdir(parents=True)
+        copied = state.Enrolment(fleet.url, "fleetobs_" + "t" * 43, INSTALL_ID, INSTALL_ID, "default")
+        state.write_json(home / "plugin-data/agent-fleet/enrolment.json", copied.to_json())
+        self.assertEqual(
+            self.build()["deployment"]["unobserved"], [{"name": "clone", "reason": "not_enrolled"}]
+        )
+
+    def test_without_hermes_list_of_profiles_it_counts_as_0_2_0_did(self):
+        self.hermes.profile_home("alpha")
+        (self.hermes.root / "profiles/cache").mkdir(parents=True)
+        import sys
+
+        with mock.patch.object(sys.modules["hermes_constants"], "named_profile_is_live", None):
+            body = self.build()
+        self.assertEqual(body["deployment"]["profile_count"], 3)
+        self.assertEqual(body["deployment"]["unobserved"], [])
+        self.assertIn("inventory_partial", self.codes(body))
 
 
 class Fit(PluginCase):

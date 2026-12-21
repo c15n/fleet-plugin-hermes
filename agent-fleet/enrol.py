@@ -5,6 +5,10 @@ Two ways, one code:
     hermes -p <profile> agent-fleet enrol https://fleet.example.com
     python3 <profile home>/plugins/agent-fleet/enrol.py https://fleet.example.com
 
+and, inside Hermes only, every profile of the installation at once (ADR-0052, siblings.py):
+
+    hermes agent-fleet enrol https://fleet.example.com --all-profiles
+
 The second needs no Hermes at all. Both ask for the enrolment code, or read it from
 standard input. A code on the command line is refused: other users of the machine can see
 it there and the shell keeps it. Nothing given on the command line is ever printed back.
@@ -36,11 +40,17 @@ COMMANDS = ("enrol", "status", "unenrol")
 
 USAGE = """\
 usage: enrol [--replace] <fleet address>   enrol this agent (asks for the enrolment code)
+       enrol <fleet address> --all-profiles
+                                           install and enrol every profile (inside Hermes)
        status                              show whether it is enrolled and the last result
        unenrol                             forget the enrolment on this machine
 """
 
 REFUSALS = {
+    "all_profiles_needs_hermes": (
+        "--all-profiles runs inside Hermes: hermes agent-fleet enrol <fleet address> "
+        "--all-profiles. Without Hermes, enrol each profile with its own enrol.py."
+    ),
     "address_invalid": "The Fleet address must look like https://fleet.example.com, without a path.",
     "already_enrolled": "This agent is enrolled already. Add --replace to enrol it again.",
     "code_in_arguments": (
@@ -117,10 +127,13 @@ def run(words, profile, inside_hermes):
     try:
         if command == "enrol":
             replace = "--replace" in words
-            addresses = [word for word in words if word != "--replace"]
-            if len(addresses) != 1 or addresses[0].startswith("-"):
+            everyone = "--all-profiles" in words
+            addresses = [word for word in words if word not in ("--replace", "--all-profiles")]
+            if len(addresses) != 1 or addresses[0].startswith("-") or (replace and everyone):
                 print(USAGE, end="")
                 return 2
+            if everyone:
+                return enrol_all(addresses[0], profile, inside_hermes)
             enrol(addresses[0], profile, replace, inside_hermes)
             print(
                 f"Enrolled as {profile.native_key}. A running gateway sends the first report "
@@ -160,9 +173,46 @@ def _read_code():
     return code
 
 
-def enrol(address, profile, replace, inside_hermes):
+def enrol_all(address, running, inside_hermes):
+    """Every profile of the installation (ADR-0052). Names and constant words only."""
+    if not inside_hermes:
+        print(f"Not enrolled (all_profiles_needs_hermes). {REFUSALS['all_profiles_needs_hermes']}")
+        for name in _profile_names(running.root):
+            print(f"  python3 {running.root if name == 'default' else running.root / 'profiles' / name}"
+                  f"/plugins/{PLUGIN_NAME}/enrol.py <fleet address>")
+        return 1
+    if transport.normalize_url(address) is None:
+        raise Refusal("address_invalid")
+    from . import siblings  # the one module that starts a process; never on the reporter's path
+
+    def enrol_one(profile, code, replace):
+        enrol(address, profile, replace, inside_hermes, code)
+
+    outcome = siblings.setup_all(running, enrol_one, _read_code)
+    for line in outcome.lines():
+        print(line)
+    return 1 if outcome.left else 0
+
+
+def _profile_names(root):
+    """The installation's profile names without Hermes: directories below `profiles/`."""
+    names = ["default"]
+    try:
+        names += sorted(
+            entry.name
+            for entry in os.scandir(root / "profiles")
+            if entry.is_dir(follow_symlinks=False)
+            and contract.matches(contract.PROFILE_NAME, entry.name)
+        )
+    except OSError:
+        pass
+    return names
+
+
+def enrol(address, profile, replace, inside_hermes, code=None):
     """Exchange a code for this agent's token and keep it. Everything that can fail on this
-    machine is tried before the code is sent, because a code works only once."""
+    machine is tried before the code is sent, because a code works only once. `code`: one the
+    caller asked for already (`--all-profiles`)."""
     origin = transport.normalize_url(address)
     if origin is None:
         raise Refusal("address_invalid")
@@ -171,7 +221,7 @@ def enrol(address, profile, replace, inside_hermes):
     if hasattr(os, "geteuid") and os.geteuid() == 0 and _owner(profile.home) != 0:
         raise Refusal("wrong_user")
     directory = profile.data_dir
-    if not replace and state.load_enrolment(directory) is not None:
+    if not replace and state.load_enrolment(directory, profile.native_key) is not None:
         raise Refusal("already_enrolled")
     try:
         directory.mkdir(parents=True, exist_ok=True)
@@ -184,7 +234,7 @@ def enrol(address, profile, replace, inside_hermes):
         except state.StateError as error:
             raise Refusal(error.code) from None
         body = {
-            "code": _read_code(),
+            "code": _read_code() if code is None else code,
             "native_key": profile.native_key,
             "install_id": install_id,
             "framework": _framework(inside_hermes),
@@ -192,7 +242,9 @@ def enrol(address, profile, replace, inside_hermes):
         }
         contract.check_enrolment(body)
         agent_id, token = _exchange(origin, body)
-        enrolment = state.Enrolment(origin, token, agent_id, str(uuid.uuid4()))
+        enrolment = state.Enrolment(
+            origin, token, agent_id, str(uuid.uuid4()), profile.native_key
+        )
         try:
             reservation.commit(inventory.encode(enrolment.to_json()))
         except OSError:
@@ -233,7 +285,7 @@ def _exchange(origin, body):
 
 
 def status(profile):
-    enrolment = state.load_enrolment(profile.data_dir)
+    enrolment = state.load_enrolment(profile.data_dir, profile.native_key)
     if enrolment is None:
         print(f"{profile.native_key}: not enrolled.")
         return

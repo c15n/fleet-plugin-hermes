@@ -108,6 +108,8 @@ class FakeHermes:
     def profile_home(self, name="default"):
         home = self.root if name == "default" else self.root / "profiles" / name
         home.mkdir(parents=True, exist_ok=True)
+        if name != "default" and not (home / "profile.yaml").exists():
+            (home / "profile.yaml").write_text("{}\n")  # what makes Hermes list it
         return home
 
     def scope(self, name="default"):
@@ -168,6 +170,19 @@ class FakeHermes:
         found["agent.memory_provider"].spawn_context_thread = spawn_context_thread
         found["plugins.plugin_storage"].plugin_data_dir = plugin_data_dir
         found["hermes_constants"].get_hermes_home = self.home
+
+        def named_profile_is_live(profile_home):
+            """As Hermes 0.22.5 to 1.0.6: a directory with an identity file, not deleted."""
+            home = Path(profile_home)
+            markers = ("config.yaml", ".env", "SOUL.md", "profile.yaml", "auth.json", "state.db")
+            deleted = home.parent / ".deleted" / home.name
+            return (
+                home.is_dir()
+                and any((home / m).is_file() or (home / m).is_symlink() for m in markers)
+                and not deleted.exists()
+            )
+
+        found["hermes_constants"].named_profile_is_live = named_profile_is_live
         found["hermes_constants"].get_bundled_skills_dir = lambda default=None: default
         found["hermes_constants"].__file__ = str(self.install / "hermes_constants.py")
         found["hermes_cli.config"].load_config_readonly = self.settings

@@ -17,6 +17,11 @@
       "valid": true
     },
     {
+      "file": "report.invalid-bundled-name.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
       "file": "report.invalid-detected-by.json",
       "kind": "report",
       "valid": false
@@ -77,12 +82,27 @@
       "valid": false
     },
     {
+      "file": "report.invalid-tier.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
       "file": "report.invalid-too-many-skills.json",
       "kind": "report",
       "valid": false
     },
     {
       "file": "report.invalid-transport.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-unobserved-reason.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-unobserved-sentence.json",
       "kind": "report",
       "valid": false
     },
@@ -95,6 +115,11 @@
       "file": "report.invalid-warning-code.json",
       "kind": "report",
       "valid": false
+    },
+    {
+      "file": "report.valid-0.3.0.json",
+      "kind": "report",
+      "valid": true
     },
     {
       "file": "report.valid-minimal.json",

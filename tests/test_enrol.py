@@ -31,8 +31,8 @@ class Terminal(io.StringIO):
         return True
 
 
-class Command(PluginCase):
-    """`hermes agent-fleet …` through the parser Hermes builds."""
+class CommandCase(PluginCase):
+    """`hermes agent-fleet …` through the parser Hermes builds: the helpers."""
 
     def hermes_command(self, *words, stdin=CODE + "\n", name="default"):
         context = FakeContext(self.hermes)
@@ -70,6 +70,10 @@ class Command(PluginCase):
         path = self.profile(name).data_dir / "enrolment.json"
         return json.loads(path.read_text()) if path.exists() else None
 
+
+class Command(CommandCase):
+    """`hermes agent-fleet …` through the parser Hermes builds."""
+
     def test_enrols_with_the_code_from_standard_input(self):
         fleet = self.fleet()
         self.assertEqual(self.hermes_command("enrol", fleet.url, name="alpha"), 0)
@@ -80,7 +84,7 @@ class Command(PluginCase):
         self.assertEqual(body["code"], CODE)
         self.assertEqual(body["native_key"], "alpha")
         self.assertEqual(body["framework"], {"name": "hermes", "version": "0.23.3"})
-        self.assertEqual(body["plugin"], {"name": "agent-fleet", "version": "0.2.0"})
+        self.assertEqual(body["plugin"], {"name": "agent-fleet", "version": self.plugin.__version__})
         root_id = (self.profile().data_dir / "install_id").read_text().strip()
         self.assertEqual(body["install_id"], root_id)
         kept = self.enrolment("alpha")

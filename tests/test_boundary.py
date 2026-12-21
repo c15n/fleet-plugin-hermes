@@ -20,7 +20,7 @@ HERMES_IMPORTS = {
     "agent.memory_provider": {"spawn_context_thread"},
     "hermes_cli.config": {"load_config_readonly"},
     "hermes_cli.version_info": {"hermes_user_agent"},
-    "hermes_constants": {"get_hermes_home", "get_bundled_skills_dir"},
+    "hermes_constants": {"get_hermes_home", "get_bundled_skills_dir", "named_profile_is_live"},
     "plugins.plugin_storage": {"plugin_data_dir"},
     "tools.skills_tool": {"find_all_skills", "skill_search_dirs"},
 }
@@ -33,8 +33,15 @@ NOT_OFFERED = {"v0.22.5": {"hermes_cli.version_info:hermes_user_agent"}}
 HERMES_ATTRIBUTES = {"hermes_cli": {"__version__"}}
 PLUGIN_FILES = {
     "__init__.py", "contract.py", "enrol.py", "host.py", "inventory.py", "lease.py",
-    "plugin.yaml", "reporter.py", "state.py", "transport.py",
+    "plugin.yaml", "reporter.py", "siblings.py", "state.py", "transport.py",
 }
+# The one module that may start a process: Hermes' installer, from the one-shot command
+# only (ADR-0052). Everything the reporter runs is listed in REPORTER_PATH.
+PROCESS_MODULE = "siblings.py"
+REPORTER_PATH = (
+    "__init__.py", "contract.py", "host.py", "inventory.py", "lease.py", "reporter.py",
+    "state.py", "transport.py",
+)
 # Reading the environment or Hermes' secrets, running anything, or building code.
 FORBIDDEN_NAMES = {
     "environ", "environb", "getenv", "getenvb", "get_secret", "putenv", "expandvars",
@@ -49,6 +56,7 @@ EXCLUSIVE_KINDS = (
 
 def violations(path):
     """What a source file does that the boundary forbids, as `(line, what)`."""
+    starts_processes = path.name == PROCESS_MODULE
     tree = ast.parse(path.read_text("utf-8"), filename=str(path))
     top_level = {id(node) for node in ast.walk(tree)}
     for node in ast.walk(tree):
@@ -72,7 +80,9 @@ def violations(path):
             modules = [(node.module, alias.name) for alias in node.names]
         for module, name in modules:
             if module.split(".")[0] in sys.stdlib_module_names:
-                if module.split(".")[0] in FORBIDDEN_MODULES:
+                if module.split(".")[0] in FORBIDDEN_MODULES and not (
+                    starts_processes and module == "subprocess"
+                ):
                     found.append((node.lineno, f"module {module}"))
             elif module not in HERMES_IMPORTS or (
                 name is not None and name not in HERMES_IMPORTS[module]
@@ -120,6 +130,39 @@ class Imports(unittest.TestCase):
         for path in sources:
             with self.subTest(path.name):
                 self.assertEqual(violations(path), [])
+
+    def test_only_the_one_shot_module_starts_a_process_and_the_reporter_never_reaches_it(self):
+        for path in sorted(PLUGIN.rglob("*.py")):
+            text = path.read_text("utf-8")
+            with self.subTest(path.name):
+                if path.name != PROCESS_MODULE:
+                    self.assertNotRegex(text, r"\bsubprocess\b")
+                if path.name in REPORTER_PATH:
+                    self.assertNotRegex(text, r"\bsiblings\b")
+        # enrol.py imports it inside the command's function, never when it is loaded
+        tree = ast.parse((PLUGIN / "enrol.py").read_text("utf-8"))
+        top = [
+            node
+            for node in tree.body
+            if isinstance(node, (ast.Import, ast.ImportFrom))
+            and any(alias.name == "siblings" for alias in node.names)
+        ]
+        self.assertEqual(top, [])
+        # siblings.py runs no shell, closes the child's input and gives it a fixed environment
+        text = (PLUGIN / PROCESS_MODULE).read_text("utf-8")
+        self.assertNotIn("shell=True", text)
+        self.assertIn("stdin=subprocess.DEVNULL", text)
+        self.assertIn("env=child_environment(", text)
+
+    def test_the_planted_violation_is_found(self):
+        """The rule above is a test, not a hope: a process started anywhere else is red."""
+        with tempfile.TemporaryDirectory() as made:
+            planted = Path(made) / "reporter.py"
+            planted.write_text("import subprocess\n")
+            self.assertEqual(violations(planted), [(1, "module subprocess")])
+            allowed = Path(made) / PROCESS_MODULE
+            allowed.write_text("import subprocess\n")
+            self.assertEqual(violations(allowed), [])
 
     def test_the_list_holds_nothing_the_plugin_does_not_use(self):
         text = "\n".join(p.read_text("utf-8") for p in PLUGIN.rglob("*.py"))

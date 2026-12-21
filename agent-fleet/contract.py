@@ -13,6 +13,7 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 PROVIDER_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 MODEL_ID = re.compile(r"(?!.*//)[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}")
 CODE = re.compile(r"[a-z0-9_]{1,64}")
+PROFILE_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 UUID = re.compile(
@@ -31,13 +32,16 @@ MAX_CONNECTIONS = 100
 MAX_CODES = 32
 MAX_COUNT = 100000
 MAX_PROFILES = 1000
+MAX_BUNDLED_NAMES = 500
+MAX_UNOBSERVED = 100
 MAX_BODY_BYTES = 64 * 1024
 
 DETECTED_BY = ("user_agent", "package_version", "image_provenance", "unknown")
 OWN_SOURCES = ("catalog", "git", "local", "unknown")
 PLUGIN_SOURCES = ("catalog", "git", "local", "bundled", "unknown")
 TREES = ("intact", "modified", "unknown")
-TIERS = ("local", "external", "plugin")
+TIERS = ("local", "external", "plugin", "hermes", "hub")
+UNOBSERVED_REASONS = ("plugin_missing", "not_enrolled", "name_unsupported")
 TRANSPORTS = ("stdio", "http", "sse", "unknown")
 
 
@@ -145,6 +149,11 @@ def check_report(body):
     _text(deployment, "install_id", "body.deployment", UUID)
     _boolean(deployment, "root_profile", "body.deployment")
     _integer(deployment, "profile_count", "body.deployment", 0, MAX_PROFILES)
+    if "unobserved" in deployment:
+        for item, at in _items(deployment, "unobserved", "body.deployment", MAX_UNOBSERVED):
+            profile = _object(item, at)
+            _text(profile, "name", at, PROFILE_NAME)
+            _choice(profile, "reason", at, UNOBSERVED_REASONS)
 
     _check_inventory(_object(_field(body, "inventory", "body"), "body.inventory"))
 
@@ -166,6 +175,10 @@ def _check_inventory(inventory):
         _text(skill, "category", at, NAME, nullable=True)
         _choice(skill, "tier", at, TIERS)
         _text(skill, "hash", at, SHA256, nullable=True)
+    if "bundled_names" in skills:
+        for item, at in _items(skills, "bundled_names", f"{path}.skills", MAX_BUNDLED_NAMES):
+            if not matches(NAME, item):
+                raise ContractError(at, "pattern")
     for item, at in _items(inventory, "plugins", path, MAX_PLUGINS):
         plugin = _object(item, at)
         _text(plugin, "name", at, NAME)

@@ -3,6 +3,28 @@
 Releases of the plugin, published with it. Versions follow semver; the observation contract
 it speaks has its own version (`observation: 1`).
 
+## 0.3.0 (2026-12-20)
+
+- One command sets up every profile of a container: `hermes agent-fleet enrol <fleet address>
+  --all-profiles` installs the plugin where it is missing, updates an older one from the same
+  source with Hermes' own installer, asks for one code and enrols each profile. A second run
+  changes nothing. The plugin starts a process here, and only here, with a fixed environment
+  (never the profile's `.env` values). A profile Fleet refuses does not stop the others; the
+  code is named only when no profile could use it.
+- Never falls silent on its own: a refused report is tried again after 5 minutes and then up
+  to every hour; a `401` once a day. Only Fleet stops it, for a token Fleet revoked, and Fleet
+  may tell it to wait (`sleep`). Needs a Fleet that knows `observation: 1`'s new fields
+  (December 2026 or later): an older one refuses this version's reports.
+- Says where skills come from as Hermes' records in the profile list them: `hermes` for the
+  ones Hermes' own list names, `hub` for those from a skills hub — the agent's claim, since
+  the agent can write those files; Fleet calls a skill Hermes' only by its content — and the
+  names of the bundled ones it counts.
+- A memory provider (`memory.provider`) is reported as enabled; Hermes' old key
+  `observability/langfuse` counts as the `langfuse` plugin, which appears once.
+- Counts only live profiles, and the default profile names the ones that do not report, and
+  why (names only, never anything else of them).
+- A copied enrolment (`hermes profile create --clone-all`) is no longer used by the copy.
+
 ## 0.2.0 (2026-12-20)
 
 - Runs on Hermes 0.22.5 and newer (before: 0.23.3). Nothing changes for an enrolled agent;

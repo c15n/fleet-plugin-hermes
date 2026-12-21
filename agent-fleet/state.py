@@ -139,27 +139,34 @@ def write_json(path, value):
 
 
 class Enrolment:
-    def __init__(self, fleet_url, token, agent_id, enrolment_id):
+    def __init__(self, fleet_url, token, agent_id, enrolment_id, native_key=None):
         self.fleet_url = fleet_url
         self.token = token
         self.agent_id = agent_id
         # A local random id: tells a new enrolment from the old one without the token.
         self.enrolment_id = enrolment_id
+        # The profile it was made for (0.3.0 on): a copy in another profile is not used.
+        self.native_key = native_key
 
     def __repr__(self):
         return "Enrolment(…)"  # never the token, wherever this is printed
 
     def to_json(self):
-        return {
+        found = {
             "fleet_url": self.fleet_url,
             "token": self.token,
             "agent_id": self.agent_id,
             "enrolment_id": self.enrolment_id,
         }
+        if self.native_key is not None:
+            found["native_key"] = self.native_key
+        return found
 
 
-def load_enrolment(data_dir):
-    """The profile's enrolment, or None when there is none or the file is damaged."""
+def load_enrolment(data_dir, native_key=None):
+    """The profile's enrolment, or None when there is none, the file is damaged, or it was
+    made for another profile than `native_key` (a copy: `hermes profile create --clone-all`).
+    An enrolment of 0.2.0 names no profile and is taken as it is."""
     raw = read_json(Path(data_dir) / ENROLMENT_FILE)
     if raw is None:
         return None
@@ -171,7 +178,12 @@ def load_enrolment(data_dir):
         contract.UUID, enrolment_id
     ):
         return None
-    return Enrolment(url, token, agent_id, enrolment_id)
+    owner = raw.get("native_key")
+    if owner is not None and not contract.matches(contract.PROFILE_NAME, owner):
+        return None
+    if native_key is not None and owner is not None and owner != native_key:
+        return None
+    return Enrolment(url, token, agent_id, enrolment_id, owner)
 
 
 # ---- the installation id ---------------------------------------------------------------
