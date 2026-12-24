@@ -21,6 +21,7 @@ import unittest
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "agent-fleet"
@@ -63,6 +64,15 @@ def part(name):
     if PACKAGE not in sys.modules:
         load_plugin()
     return importlib.import_module(f"{PACKAGE}.{name}")
+
+
+def running(version):
+    """Patches that make the loaded plugin `version`: a test about an update from one version to
+    another must not depend on what the release under test is called."""
+    # All of them, also those no test has imported yet: each keeps a copy of its own.
+    modules = [part(path.stem) for path in sorted(PLUGIN.glob("*.py")) if path.stem != "__init__"]
+    holders = [m for m in (sys.modules[PACKAGE], *modules) if hasattr(m, "__version__")]
+    return tuple(mock.patch.object(module, "__version__", version) for module in holders)
 
 
 # ---- Hermes ------------------------------------------------------------------------------

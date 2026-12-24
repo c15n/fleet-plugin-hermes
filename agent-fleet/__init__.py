@@ -7,7 +7,7 @@ conversation, a secret or an environment variable.
 
 import logging
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 PLUGIN_NAME = "agent-fleet"
 
 logger = logging.getLogger(__name__)

@@ -3,6 +3,11 @@
 Releases of the plugin, published with it. Versions follow semver; the observation contract
 it speaks has its own version (`observation: 1`).
 
+## 0.4.1 (2026-12-24)
+
+- No functional change: only the version differs from 0.4.0. It exists to prove that installed
+  plugins update themselves from 0.4.0 on, before a release has to rely on it.
+
 ## 0.4.0 (2026-12-24)
 
 - Updates itself: when Fleet names a released version (`X.Y.Z` and its full commit), the plugin

@@ -11,8 +11,8 @@ import unittest
 import uuid
 from unittest import mock
 
-from tests.support import FakeContext, PluginCase, examples, part
-from tests.test_updater import MIRROR, NEW, OLD, World
+from tests.support import FakeContext, PluginCase, examples, part, running
+from tests.test_updater import MIRROR, NEW, OLD, VERSIONS, World
 
 DEPLOYMENT = "3f2b8c1e-7d4a-4e6b-9c05-1a2b3c4d5e6f"
 OTHER_DEPLOYMENT = "9d2b8c1e-7d4a-4e6b-9c05-1a2b3c4d5e6f"
@@ -36,9 +36,9 @@ class WiringCase(PluginCase):
         self.now = 0.0
         module = part("reporter")
         clock = mock.Mock(monotonic=lambda: 1000 + self.now, time=lambda: 1_800_000_000 + self.now)
-        patcher = mock.patch.object(module, "time", clock)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for patcher in (*running(VERSIONS[OLD]), mock.patch.object(module, "time", clock)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.server = self.fleet()
         self.server.body = KNOWN
         self.here = self.enrolled(self.server.url)

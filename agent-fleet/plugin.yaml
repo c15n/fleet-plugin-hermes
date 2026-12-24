@@ -1,5 +1,5 @@
 name: agent-fleet
-version: 0.4.0
+version: 0.4.1
 kind: standalone
 description: Reports what this agent is and has (versions, skills, plugins, connections) to your own Fleet. Never chat content, secrets or environment values.
 author: c15n

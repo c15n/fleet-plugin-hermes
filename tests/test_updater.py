@@ -6,6 +6,7 @@ writes are real files, and the lock is a real one. `test_siblings.py` tests the 
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -16,7 +17,7 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
-from tests.support import AGENT_ID, ROOT, TOKEN, FakeHermes, PluginCase, part
+from tests.support import AGENT_ID, ROOT, TOKEN, FakeHermes, PluginCase, part, running
 from tests.test_siblings import SiblingsCase
 
 OLD, NEW, THIRD = "a" * 40, "b" * 40, "c" * 40
@@ -68,6 +69,7 @@ class World:
 
     def patches(self):
         return (
+            *running(VERSIONS[OLD]),
             mock.patch.object(self.updater.mirror, "check", self.check),
             mock.patch.object(self.siblings, "install", self.install),
             mock.patch.object(self.siblings, "is_enabled", self.is_enabled),
@@ -903,14 +905,18 @@ class ThroughHermes(SiblingsCase):
             trees[commit] = str(self.bin / VERSIONS[commit])
             shutil.copytree(self.source, trees[commit])
             manifest = Path(trees[commit]) / "plugin.yaml"
-            manifest.write_text(manifest.read_text().replace("0.4.0", VERSIONS[commit]))
+            text, count = re.subn(r"(?m)^version: .*$", f"version: {VERSIONS[commit]}", manifest.read_text())
+            self.assertEqual(count, 1)
+            manifest.write_text(text)
         world = World(self.hermes.root)
         world.put("default")
         world.signs = [(40, "0.4.1", "reported")]
         self.settings["trees"] = trees
         (self.bin / "settings.json").write_text(json.dumps(self.settings))
-        with mock.patch.object(world.updater.mirror, "check", world.check):
-            self.assertEqual(world.run(), "updated")
+        for patch in (*running(VERSIONS[OLD]), mock.patch.object(world.updater.mirror, "check", world.check)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.assertEqual(world.run(), "updated")
         self.assertEqual(part("siblings").installed_version(self.hermes.root), "0.4.1")
         listing = ["-p", "default", "plugins", "list", "--json", "--no-bundled"]
         install = ["-p", "default", "plugins", "install", MIRROR, "--ref", NEW, "--enable", "--force"]
