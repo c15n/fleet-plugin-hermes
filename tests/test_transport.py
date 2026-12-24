@@ -148,6 +148,37 @@ class Post(PluginCase):
         fleet.body = b" " * (10 * 1024 * 1024)
         self.assertEqual(self.code(fleet.url), "answer_too_large")
 
+    def test_what_is_received_counts_and_not_a_length_the_answer_declares(self):
+        """A chunk of length -1 makes http.client read to the end of the connection."""
+        head = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+        for start in (head + b"-1\r\n", b"HTTP/1.1 200 OK\r\n\r\n", b"HTTP/1.1 200 OK\r\nX: "):
+            sent = []
+
+            def pour(connection, start=start, sent=sent):
+                connection.sendall(start)
+                for _ in range(20000):  # 80 MB, if anybody took it
+                    connection.sendall(b"{" * 4096)
+                    sent.append(4096)
+
+            with self.subTest(start[-20:]):
+                began = time.monotonic()
+                self.assertIn(self.code(self.raw(pour).url), ("answer_too_large", "answer_invalid"))
+                self.assertLess(time.monotonic() - began, 2)
+                self.assertLess(sum(sent), 20 * 1024 * 1024)  # the rest is the system's buffers
+
+    def test_the_limit_is_for_everything_and_exact(self):
+        head = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n"
+        room = self.transport.MAX_ANSWER_BYTES - len(head % 10000)
+        for size, fits in ((room, True), (room + 1, False)):
+            body = b'{"a": "' + b"x" * (size - 9) + b'"}'
+            self.assertEqual(len(body), size)
+            server = self.raw(lambda connection, body=body: connection.sendall(head % size + body))
+            with self.subTest(size):
+                if fits:
+                    self.assertEqual(self.post(server.url).status, 200)
+                else:
+                    self.assertEqual(self.code(server.url), "answer_too_large")
+
     def test_malformed_answers(self):
         fleet = self.fleet()
         for body in (b"<html>", b"[]", b"\xff\xfe", b"[" * 60000, b""):

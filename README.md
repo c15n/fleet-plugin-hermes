@@ -2,11 +2,13 @@
 
 Shows a [Hermes](https://github.com/NousResearch/hermes-agent) agent in your own Fleet:
 which version it runs, which skills, plugins and connections it has. The plugin reports;
-it does not control anything.
+it does not control anything. The one thing it can change is itself: it updates to a released
+version your Fleet names, unless you switch that off.
 
-- **Hermes:** 0.22.5 or newer. Tested on 0.22.5, 0.22.7, 0.23.3 and 1.0.6; on a version
-  outside 0.22.5 to 1.0.x it still reports and says that the version is untested.
-- **Needs:** nothing but Python's standard library, and HTTPS to your Fleet.
+- **Hermes:** 0.22.7 or newer. Tested on 0.22.7, 0.23.3 and 1.0.6; on a version
+  outside 0.22.7 to 1.0.x it still reports and says that the version is untested.
+- **Needs:** nothing but Python's standard library, HTTPS to your Fleet and, for updates only,
+  HTTPS to `github.com`.
 
 ## Know this first
 
@@ -38,11 +40,12 @@ one from another source, a profile of another user, a name Fleet does not accept
 install, Fleet refusing that profile's enrolment (its answer never says why — for instance,
 Fleet still holds a live token for that name), or the code itself when no profile could use
 it. One refusal does not stop the others; Fleet's limit does. Exit 0 only if every profile is
-enrolled. Running it again changes nothing. This is the only time the plugin starts a
-process; the reporter never does. Hermes' installer gets a fixed environment (`PATH`,
-`HOME`, `HERMES_HOME`, `LANG`, `LC_ALL`, `TZ`), never the profile's `.env` values.
+enrolled. Running it again changes nothing. The plugin starts a process only here and for an
+update (below). Hermes' installer gets a fixed environment (`PATH`, `HOME`, `HERMES_HOME`,
+`LANG`, `LC_ALL`, `TZ`), never the profile's `.env` values.
 
-Use the full commit, never a branch or a tag: a pinned plugin changes only when you change it.
+Use the full commit, never a branch or a tag: a pinned plugin changes only when you change it or
+when your Fleet names a released version (below).
 
 ## One profile at a time
 
@@ -89,7 +92,7 @@ refuses it: it needs Hermes to install.
 
 ## Settings
 
-In the profile's `config.yaml`, both optional:
+In the profile's `config.yaml`, all optional:
 
 ```yaml
 plugins:
@@ -98,9 +101,59 @@ plugins:
       settings:
         enabled: true # false stops reporting
         interval_minutes: 5 # 1 to 60; a change is reported within about a minute
+        auto_update: true # false: this profile's plugin stays at its version
 ```
 
-## Update and remove
+## It updates itself
+
+From 0.4.0 on, the operator of your Fleet marks a released version, and Fleet names it in its answer
+to a report. The plugin then:
+
+1. asks the public mirror on `github.com` whether that version was released at exactly that commit,
+   and stops if not;
+2. installs it with Hermes' own installer, from that mirror only;
+3. waits until Fleet accepts a report of the new version. If none comes within 3 minutes, or Fleet
+   refuses it, the old version is put back. While Fleet cannot be reached, or only a proxy before it
+   answers, it waits, 30 minutes at most, and then leaves the new version in place. Should Hermes not load the plugin again after
+   an old version was put back, the running one reports on, after five minutes;
+4. does the same install in the other profiles of the same installation that belong to the same
+   deployment of the same Fleet.
+
+It updates only `agent-fleet`, never Hermes, a skill or another plugin, never to a version before
+0.4.0, and never a copy that came from anywhere else than the mirror. One update runs at a time per
+installation, at least 10 minutes apart; after a failure it waits 5, 10, 20, 40, then 60 minutes, and
+a day for a version that did not start.
+
+**To switch it off** for a profile, set `auto_update: false`; anything but `true` counts as `false`.
+It holds within about a minute, also for an update another profile leads. An update never switches
+the plugin on where you disabled it, but if you disable it in the seconds an install takes, look
+again afterwards. A profile that has not reported for half an hour is left alone too; it updates
+itself once its gateway runs again.
+
+**What its report says about updates**, as fixed words in the warnings:
+
+| Word | Meaning |
+|---|---|
+| `auto_update_off` | the setting is off in this profile |
+| `update_other_source` | not installed from the public mirror: update it by hand |
+| `update_previous_unknown` | Hermes' record names no commit to put back: install it once with `--ref` |
+| `update_tag_missing`, `update_tag_mismatch`, `update_version_too_old`, `update_malformed` | the mirror does not confirm what Fleet named, or it is no version for an update |
+| `update_mirror_unreachable`, `update_mirror_unreadable` | `github.com` gave no usable answer |
+| `update_install_failed`, `update_interrupted` | Hermes did not install it, or the update was cut short |
+| `update_did_not_start`, `update_report_refused` | the new version did not report, or Fleet refused it; the old one is back |
+| `update_unconfirmed` | the new version stays, but Fleet could not be asked for 30 minutes |
+| `update_put_back_failed` | the old version could not be put back for 6 hours: install one by hand |
+| `update_overtaken` | somebody disabled, removed or replaced the plugin, or switched updates off, meanwhile; it was left as it is |
+| `update_not_loaded` | the version is installed, but Hermes still runs the one before: restart the gateway |
+| `update_disabled`, `update_hermes_no_answer` | the plugin is disabled in this profile, or Hermes did not say |
+| `update_lock_unavailable`, `update_state_not_writable` | the plugin's data directory cannot be written |
+| `update_memory_unusable` | `update.json` is damaged: see below |
+
+What failed and until when to wait is kept for the whole installation in
+`plugin-data/agent-fleet/update.json` of the default profile. **If that file is damaged, no update
+starts until you delete it.** Deleting it also ends a wait.
+
+## Update by hand and remove
 
 ```bash
 hermes -p <profile> plugins install c15n/fleet-plugin-hermes/agent-fleet --ref <new commit> --force --enable
@@ -132,13 +185,16 @@ controls what it says.
 
 The plugin runs inside the gateway and is built so that it cannot get in its way: one
 background thread, no network or disk work on Hermes' threads, at most 15 seconds and 64 KiB
-per request, waits of 5 minutes to a day after a failure, and one log line per change of state.
+per request to Fleet (15 seconds and 2 MiB for the mirror), waits of 5 minutes to a day after a
+failure, and one log line per change of state.
 If Fleet is down, nothing changes for the agent. If the data directory cannot be written, the
 plugin keeps reporting from memory and enrolment refuses before it uses the code.
 
 It keeps its files in `<profile home>/plugin-data/agent-fleet/`: the address and token
 (`enrolment.json`, readable by the owner only, with the profile it belongs to), the last
-result and a lock. The default profile's directory also holds the installation's id. A profile
+result, a lock and, for the installation's other profiles, its deployment and whether it may be
+updated (`shared.json`, written anew every 10 minutes). The default profile's directory also holds
+the installation's id and the two files of an update (`update.lock`, `update.json`). A profile
 copied with its data (`hermes profile create --clone-all`) does not use the copied enrolment:
 enrol the copy with a new code.
 

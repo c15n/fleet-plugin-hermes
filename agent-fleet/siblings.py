@@ -2,31 +2,31 @@
 
     hermes agent-fleet enrol https://fleet.example.com --all-profiles
 
-The only module of the plugin that starts a process, and only from this command, never from
-the reporter: Hermes' own installer for a sibling profile that lacks the plugin or has an
-older one from the same source. Argument lists only, no shell, standard input closed, its
-output discarded, a time limit per install. The source and the commit are this profile's own
+The only module of the plugin that starts a process: Hermes' own installer for a sibling
+profile that lacks the plugin or has an older one from the same source, and for `updater.py`
+(ADR-0060) the same installer and Hermes' list of a profile's plugins. Argument lists only, no
+shell, standard input closed, a fixed environment, a time limit, and a process group of its
+own that ends as a whole. For this command the source and the commit are this profile's own
 install record's, checked first. The child never sees the enrolment code: it is asked for
 once, after the installs, and used in this process.
 """
 
+import json
 import os
 import pwd
-import re
 import shutil
+import signal
 import subprocess
+import time
 
 from . import PLUGIN_NAME, __version__, contract, inventory, state
+from .inventory import MIRROR_SOURCE, installed_version, source_of  # noqa: F401 (updater.py)
 
 INSTALL_SECONDS = 300
-# The public mirror, as Hermes records it (ADR-0050).
-MIRROR_SOURCE = re.compile(
-    r"https://github\.com/c15n/fleet-plugin-hermes(?:\.git)?(?:#agent-fleet)?"
-)
-# Or an absolute local path, plain or as a file URL, optionally with the plugin's folder: a
-# checkout the admin installed from (and CI). Whoever can write Hermes' install record can
-# change the plugin's own files too, so a local source gives nothing more away.
-LOCAL_SOURCE = re.compile(r"(?:file://)?/[A-Za-z0-9._/-]{1,400}(?:#agent-fleet)?")
+LIST_SECONDS = 120  # Hermes reads its plugin catalogue for a list, over the network
+END_SECONDS = 10  # how long a killed process group may take to be gone
+# The one address an update installs from (ADR-0060): the repository `mirror.py` asks.
+MIRROR_INSTALL = "https://github.com/c15n/fleet-plugin-hermes.git#agent-fleet"
 
 # Why a profile was left out, in the summary.
 WHY = {
@@ -76,52 +76,96 @@ def child_environment(command, root):
     }
 
 
-def source_of(home):
-    """`(source, revision)` of agent-fleet in a profile, from Hermes' install record; each
-    None where the record does not give one in a form this command uses."""
-    record = inventory._install_record(home).get(PLUGIN_NAME)
-    if not isinstance(record, dict):
-        return None, None
-    source, revision = record.get("source"), record.get("revision")
-    revision = revision.lower() if isinstance(revision, str) else None
-    if not contract.matches(contract.COMMIT, revision):
-        revision = None
-    if not isinstance(source, str) or len(source) > 512:
-        return None, revision
-    local = contract.matches(LOCAL_SOURCE, source) and ".." not in source.split("/")
-    if not (contract.matches(MIRROR_SOURCE, source) or local):
-        source = None
-    return source, revision
+def _group_is_gone(group):
+    try:
+        os.killpg(group, 0)
+    except ProcessLookupError:
+        return True
+    except OSError:  # macOS says so of a group whose last processes only wait to be reaped
+        return False
+    return False
 
 
-def installed_version(home):
-    return inventory._plugin_version(home / "plugins" / PLUGIN_NAME)
+def _end_group(child):
+    """Kill the child's whole process group and wait until it is gone, END_SECONDS at most.
+    Killed, not asked: Hermes' journal puts a half-done install right (ADR-0060)."""
+    try:
+        os.killpg(child.pid, signal.SIGKILL)
+    except OSError:
+        pass  # nothing of it is left
+    end = time.monotonic() + END_SECONDS
+    try:
+        child.wait(END_SECONDS)
+    except subprocess.TimeoutExpired:
+        return
+    while not _group_is_gone(child.pid) and time.monotonic() < end:
+        time.sleep(0.05)
+
+
+def _run(root, words, seconds, output=subprocess.DEVNULL):
+    """Hermes with `words`: `(exit code, output)`, or None when it did not finish in time. The
+    child leads a session of its own, so everything it starts ends with it: a child of an
+    installer that was killed alone would finish the install (the plan's probe)."""
+    command = hermes_command()
+    if command is None:
+        return 127, None
+    try:
+        child = subprocess.Popen(  # noqa: S603 — fixed words, no shell (ADR-0052)
+            [command, *words],
+            env=child_environment(command, root),
+            stdin=subprocess.DEVNULL,
+            stdout=output,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
+            start_new_session=True,
+        )
+    except OSError:
+        return 127, None
+    try:
+        said, _ = child.communicate(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        _end_group(child)
+        return None
+    except BaseException:  # the admin's Ctrl-C reaches only us: the child has its own session
+        _end_group(child)
+        raise
+    finally:
+        if child.stdout is not None:
+            child.stdout.close()
+    if child.returncode != 0:
+        _end_group(child)  # one that was killed may have left children at work
+    return child.returncode, said
 
 
 def install(root, name, source, revision, update):
     """Hermes' installer for one profile: "ok", "failed" or "timed_out"."""
-    command = hermes_command()
-    if command is None:
-        return "failed"
-    words = [command, "-p", name, "plugins", "install", source, "--ref", revision, "--enable"]
+    words = ["-p", name, "plugins", "install", source, "--ref", revision, "--enable"]
     if update:
         words.append("--force")
-    try:
-        done = subprocess.run(  # noqa: S603 — fixed words, no shell (ADR-0052)
-            words,
-            env=child_environment(command, root),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=INSTALL_SECONDS,
-            check=False,
-            close_fds=True,
-        )
-    except subprocess.TimeoutExpired:
+    done = _run(root, words, INSTALL_SECONDS)
+    if done is None:
         return "timed_out"
-    except OSError:
-        return "failed"
-    return "ok" if done.returncode == 0 else "failed"
+    return "ok" if done[0] == 0 else "failed"
+
+
+def is_enabled(root, name):
+    """Whether agent-fleet is switched on in a profile, as Hermes itself says: True, False, or
+    None when Hermes gives no usable answer. Any Hermes command also puts right what a killed
+    install left half done, so the install record can be believed afterwards."""
+    words = ["-p", name, "plugins", "list", "--json", "--no-bundled"]
+    done = _run(root, words, LIST_SECONDS, subprocess.PIPE)
+    if done is None or done[0] != 0:
+        return None
+    try:
+        rows = json.loads(done[1])
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(rows, list):
+        return None
+    found = [r for r in rows if isinstance(r, dict) and r.get("name") == PLUGIN_NAME]
+    if len(found) != 1:
+        return None
+    return found[0].get("status") == "enabled"
 
 
 class Outcome:

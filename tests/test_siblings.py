@@ -8,6 +8,7 @@ import stat
 import sys
 import tempfile
 import textwrap
+import time
 from pathlib import Path
 from unittest import mock
 
@@ -20,7 +21,7 @@ FAKE_HERMES = textwrap.dedent(
     '''\
     #!{python}
     """A stand-in for Hermes' `plugins install`, with its arguments written down."""
-    import json, os, shutil, sys, time
+    import json, os, shutil, signal, subprocess, sys, time
     from pathlib import Path
 
     here = Path(__file__).resolve().parent
@@ -30,11 +31,29 @@ FAKE_HERMES = textwrap.dedent(
         log.write(json.dumps(sys.argv[1:]) + "\\n")
     words = sys.argv[1:]
     name, rest = words[1], words[2:]
+    if rest[:2] == ["plugins", "list"]:
+        print(settings.get("lists", {{}}).get(name) or
+              '[{{"name": "agent-fleet", "status": "enabled"}}]')
+        sys.exit(0)
     if rest[:2] != ["plugins", "install"]:
         sys.exit(2)
     source, revision = rest[2], rest[rest.index("--ref") + 1]
     mode = settings.get("modes", {{}}).get(name, "ok")
     if mode == "hang":
+        time.sleep(60)
+    if mode in ("family", "orphan"):
+        # A child that starts a child, both deaf to a polite signal, as Hermes' own helpers
+        # may be; each writes down its number once it is there.
+        inner = (
+            "import os, signal, sys, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+            "open(sys.argv[1] + '/pid.' + str(os.getpid()), 'w').close(); time.sleep(60)"
+        )
+        outer = "import subprocess, sys; subprocess.Popen([sys.executable, '-c', *sys.argv[2:]]); " + inner
+        subprocess.Popen([sys.executable, "-c", outer, str(here), inner, str(here)])
+        while len(list(here.glob("pid.*"))) < 2:
+            time.sleep(0.02)
+        if mode == "orphan":  # killed alone, as by a system short of memory
+            os.kill(os.getpid(), signal.SIGKILL)
         time.sleep(60)
     if mode == "fail":
         sys.exit(1)
@@ -44,7 +63,8 @@ FAKE_HERMES = textwrap.dedent(
     if target.exists() and "--force" not in rest:
         sys.exit(1)
     shutil.rmtree(target, ignore_errors=True)
-    shutil.copytree(source, target)
+    released = source.startswith("https:")  # an update: the tree of that commit
+    shutil.copytree(settings["trees"][revision] if released else source, target)
     if mode == "wrong_version":
         (target / "plugin.yaml").write_text("name: agent-fleet\\nversion: 0.0.1\\n")
     record = home / "plugins" / ".install-metadata.json"
@@ -55,7 +75,9 @@ FAKE_HERMES = textwrap.dedent(
 )
 
 
-class AllProfiles(CommandCase):
+class SiblingsCase(CommandCase):
+    """The plugin in the default profile, and the stand-in as this machine's `hermes`."""
+
     def setUp(self):
         super().setUp()
         made = tempfile.TemporaryDirectory()
@@ -103,6 +125,8 @@ class AllProfiles(CommandCase):
     def line(self, start):
         return next(line for line in self.output.splitlines() if line.startswith(start))
 
+
+class AllProfiles(SiblingsCase):
     def test_installs_where_missing_then_enrols_every_profile_with_one_code(self):
         fleet = self.fleet()
         self.hermes.profile_home("c15n-home")
@@ -342,3 +366,76 @@ class AllProfiles(CommandCase):
         fleet = self.fleet()
         self.assertEqual(self.run_all(fleet, "--replace"), 2)
         self.assertEqual(fleet.requests, [])
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+class Processes(SiblingsCase):
+    """What a started Hermes leaves behind, and what it is asked."""
+
+    def start(self, mode, seconds):
+        self.settings["modes"]["alpha"] = mode
+        (self.bin / "settings.json").write_text(json.dumps(self.settings))
+        siblings = part("siblings")
+        with mock.patch.object(siblings, "INSTALL_SECONDS", seconds):
+            return siblings.install(self.hermes.root, "alpha", str(self.source), COMMIT, True)
+
+    def family(self):
+        return [int(path.name.removeprefix("pid.")) for path in self.bin.glob("pid.*")]
+
+    def test_a_timeout_ends_the_child_and_the_child_it_started(self):
+        self.assertEqual(self.start("family", 3), "timed_out")
+        self.assertEqual(len(self.family()), 2)
+        self.assertEqual([pid for pid in self.family() if alive(pid)], [])
+
+    def test_an_installer_killed_alone_leaves_nobody_to_finish_its_work(self):
+        self.assertEqual(self.start("orphan", 30), "failed")
+        self.assertEqual(len(self.family()), 2)
+        self.assertEqual([pid for pid in self.family() if alive(pid)], [])
+
+    def test_an_interrupted_command_ends_the_group_too(self):
+        siblings = part("siblings")
+
+        def interrupted(child, *_arguments, **_more):
+            while len(self.family()) < 2:
+                time.sleep(0.02)
+            raise KeyboardInterrupt
+
+        with mock.patch.object(siblings.subprocess.Popen, "communicate", interrupted):
+            with self.assertRaises(KeyboardInterrupt):
+                self.start("family", 30)
+        self.assertEqual([pid for pid in self.family() if alive(pid)], [])
+
+    def test_whether_the_plugin_is_enabled_is_hermes_own_word_or_nothing(self):
+        row = '{"name": "agent-fleet", "status": "%s"}'
+        for said, expected in (
+            (f"[{row % 'enabled'}]", True),
+            (f"[{row % 'disabled'}]", False),
+            (f"[{row % 'not enabled'}]", False),
+            ('[{"name": "agent-fleet"}]', False),
+            ("[{}, 1]", None),  # not installed there
+            (f"[{row % 'enabled'}, {row % 'disabled'}]", None),
+            (row % "enabled", None),
+            ("No plugins installed.", None),
+        ):
+            with self.subTest(said):
+                self.settings["lists"] = {"alpha": said}
+                (self.bin / "settings.json").write_text(json.dumps(self.settings))
+                self.assertIs(part("siblings").is_enabled(self.hermes.root, "alpha"), expected)
+        self.assertEqual(
+            self.calls()[-1], ["-p", "alpha", "plugins", "list", "--json", "--no-bundled"]
+        )
+
+    def test_without_hermes_nothing_is_started(self):
+        siblings = part("siblings")
+        for command in (None, str(self.bin / "missing")):
+            with mock.patch.object(siblings, "hermes_command", lambda command=command: command):
+                self.assertIsNone(siblings.is_enabled(self.hermes.root, "alpha"))
+                self.assertEqual(self.start("ok", 3), "failed")
+        self.assertEqual(self.calls(), [])

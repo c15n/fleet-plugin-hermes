@@ -19,7 +19,7 @@ from pathlib import Path
 from . import PLUGIN_NAME, __version__, contract, state
 
 # The Hermes versions this plugin is tested on: TESTED_FROM <= version < TESTED_BELOW.
-TESTED_FROM = (0, 22, 5)
+TESTED_FROM = (0, 22, 7)
 TESTED_BELOW = (1, 1, 0)
 # Hermes reads an MCP server's `disabled` from this version on; before, only `enabled`.
 MCP_DISABLED_FROM = (0, 23, 2)
@@ -346,6 +346,55 @@ def skills(home, notes):
 
 def _install_record(home):
     return state.read_json(home / "plugins" / ".install-metadata.json", 1024 * 1024) or {}
+
+
+# The public mirror, as Hermes records it (ADR-0050).
+MIRROR_SOURCE = re.compile(
+    r"https://github\.com/c15n/fleet-plugin-hermes(?:\.git)?(?:#agent-fleet)?"
+)
+# Or an absolute local path, plain or as a file URL, optionally with the plugin's folder: a
+# checkout the admin installed from (and CI). Whoever can write Hermes' install record can
+# change the plugin's own files too, so a local source gives nothing more away.
+LOCAL_SOURCE = re.compile(r"(?:file://)?/[A-Za-z0-9._/-]{1,400}(?:#agent-fleet)?")
+
+
+def source_of(home):
+    """`(source, revision)` of agent-fleet in a profile, from Hermes' install record; each
+    None where the record does not give one in a form the plugin installs from."""
+    record = _install_record(home).get(PLUGIN_NAME)
+    if not isinstance(record, dict):
+        return None, None
+    source, revision = record.get("source"), record.get("revision")
+    revision = revision.lower() if isinstance(revision, str) else None
+    if not contract.matches(contract.COMMIT, revision):
+        revision = None
+    if not isinstance(source, str) or len(source) > 512:
+        return None, revision
+    local = contract.matches(LOCAL_SOURCE, source) and ".." not in source.split("/")
+    if not (contract.matches(MIRROR_SOURCE, source) or local):
+        source = None
+    return source, revision
+
+
+def update_obstacle(home):
+    """Why agent-fleet can not update itself as it is installed here, or None (ADR-0060): an
+    update replaces only what came from the mirror, and only a commit it could put back."""
+    source, revision = source_of(home)
+    if not contract.matches(MIRROR_SOURCE, source):
+        return contract.UPDATE_OTHER_SOURCE
+    return contract.UPDATE_PREVIOUS_UNKNOWN if revision is None else None
+
+
+def switched_on():
+    """Whether Hermes' configuration of this profile has agent-fleet enabled, for a thread that
+    Hermes has unloaded and tells nothing any more."""
+    section = _section(config(), "plugins")
+    enabled, disabled = _names(section.get("enabled")), _names(section.get("disabled"))
+    return PLUGIN_NAME in enabled and PLUGIN_NAME not in disabled
+
+
+def installed_version(home):
+    return _plugin_version(home / "plugins" / PLUGIN_NAME)
 
 
 def _provenance(record, directory):

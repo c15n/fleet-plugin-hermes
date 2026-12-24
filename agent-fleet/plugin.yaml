@@ -1,11 +1,11 @@
 name: agent-fleet
-version: 0.3.0
+version: 0.4.0
 kind: standalone
 description: Reports what this agent is and has (versions, skills, plugins, connections) to your own Fleet. Never chat content, secrets or environment values.
 author: c15n
 license: MIT
 homepage: https://github.com/c15n/fleet-plugin-hermes
-requires_hermes: ">=0.22.5"
+requires_hermes: ">=0.22.7"
 config_schema:
   enabled:
     type: bool
@@ -15,3 +15,7 @@ config_schema:
     type: int
     default: 5
     description: Minutes between two reports when nothing changed (1 to 60).
+  auto_update:
+    type: bool
+    default: true
+    description: Set to false to keep Fleet from updating this plugin, and only this plugin, to a released version.

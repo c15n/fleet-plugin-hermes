@@ -1,0 +1,8 @@
+{
+  "deployment_id": "3f2b8c1e-7d4a-4e6b-9c05-1a2b3c4d5e6f",
+  "next": {
+    "action": "update",
+    "version": "0.4.1",
+    "commit": "4e1243bd22c6"
+  }
+}

@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.support import PLUGIN, ROOT, VENDORED
+from tests.support import PLUGIN, ROOT, VENDORED, part
 
 # The one list of what the plugin takes from Hermes: module -> names.
 HERMES_IMPORTS = {
@@ -25,23 +25,38 @@ HERMES_IMPORTS = {
     "tools.skills_tool": {"find_all_skills", "skill_search_dirs"},
 }
 # Imports a tested version does not list as published: allowed there, and only those.
-NOT_PUBLISHED = {"v0.22.5": {"hermes_cli.version_info:hermes_user_agent"}}
+NOT_PUBLISHED = {"v0.22.7": {"hermes_cli.version_info:hermes_user_agent"}}
 # Imports a tested version does not have; the plugin asks for them and goes on without.
-NOT_OFFERED = {"v0.22.5": {"hermes_cli.version_info:hermes_user_agent"}}
+NOT_OFFERED = {}
 # What the plugin reads from a Hermes package itself, not from a module of it. No version
 # publishes it, and Hermes' own validator does not see it.
 HERMES_ATTRIBUTES = {"hermes_cli": {"__version__"}}
 PLUGIN_FILES = {
     "__init__.py", "contract.py", "enrol.py", "host.py", "inventory.py", "lease.py",
-    "plugin.yaml", "reporter.py", "siblings.py", "state.py", "transport.py",
+    "mirror.py", "plugin.yaml", "reporter.py", "siblings.py", "state.py", "transport.py",
+    "updater.py",
 }
 # The one module that may start a process: Hermes' installer, from the one-shot command
-# only (ADR-0052). Everything the reporter runs is listed in REPORTER_PATH.
+# (ADR-0052) and from the updater (ADR-0060). What the reporter runs without an update is listed
+# in REPORTER_PATH: none of it may name that module.
 PROCESS_MODULE = "siblings.py"
 REPORTER_PATH = (
     "__init__.py", "contract.py", "host.py", "inventory.py", "lease.py", "reporter.py",
     "state.py", "transport.py",
 )
+# One update from start to end (ADR-0060). Only the reporter imports it, and only its `_update`
+# uses it, with what `update_offer` read from a 200 (`ways_to_the_updater`).
+UPDATER_MODULE = "updater.py"
+REPORTER_MODULE = "reporter.py"
+UPDATER_IMPORTS = {
+    "os", "time", ".__version__", ".contract", ".lease", ".mirror", ".siblings", ".state",
+}
+# The plugin's own check of the public mirror (ADR-0060): only the updater imports it, and it
+# can do nothing but ask: these are all its imports — no file, no process, no log.
+MIRROR_MODULE = "mirror.py"
+MIRROR_IMPORTS = {
+    "http.client", "re", "ssl", ".__version__", ".contract", ".transport",
+}
 # Reading the environment or Hermes' secrets, running anything, or building code.
 FORBIDDEN_NAMES = {
     "environ", "environb", "getenv", "getenvb", "get_secret", "putenv", "expandvars",
@@ -95,11 +110,105 @@ def violations(path):
             name = node.attr
         elif isinstance(node, ast.Name):
             name = node.id
-        if name in FORBIDDEN_NAMES and not _is_regex_compile(node):
+        # `subprocess.run` ends only the child on a timeout, not what the child started.
+        starts = starts_processes and ast.unparse(node) == "subprocess.Popen"
+        if name in FORBIDDEN_NAMES and not _is_regex_compile(node) and not starts:
             found.append((node.lineno, f"name {name}"))
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             if re.search(r"\b(environb?|getenvb?|get_secret)\b", node.value):
                 found.append((node.lineno, "name in a string"))
+    return found
+
+
+def imported(path):
+    """Every module a source file imports, at any depth; the plugin's own as `.name`."""
+    found = set()
+    for node in ast.walk(ast.parse(path.read_text("utf-8"), filename=str(path))):
+        if isinstance(node, ast.Import):
+            found |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.level:
+            names = [node.module] if node.module else [alias.name for alias in node.names]
+            found |= {f".{name}" for name in names}
+        elif isinstance(node, ast.ImportFrom):
+            found.add(node.module)
+    return found
+
+
+def late_imports(path):
+    """The lines where a function of the file imports a module of the plugin."""
+    return [
+        inner.lineno
+        for node in ast.walk(ast.parse(path.read_text("utf-8"), filename=str(path)))
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        for inner in ast.walk(node)
+        if isinstance(inner, ast.ImportFrom) and inner.level
+    ]
+
+
+def importers(directory, module):
+    """The files below `directory` that import the plugin's `module`, or name it at all."""
+    name = module.removesuffix(".py")
+    return {
+        path.name
+        for path in directory.rglob("*.py")
+        if path.name != module
+        and (
+            f".{name}" in imported(path)
+            or re.search(rf"\b{name}\s*\.\s*(check|Updater)\b", path.read_text("utf-8"))
+        )
+    }
+
+
+def ways_to_the_updater(path):
+    """Every way in the reporter's source to the updater but the one ADR-0060 allows, as
+    `(line, what)`: `_held_cycle` passes `_report`'s offer to `_update`, when there is one; that offer
+    is `update_offer` of the answer, below the test for a 200; `_update` runs the updater once."""
+    tree = ast.parse(path.read_text("utf-8"), filename=str(path))
+    inside = {}
+    for function in ast.walk(tree):
+        if isinstance(function, ast.FunctionDef):
+            for node in ast.walk(function):
+                inside[id(node)] = function.name  # the innermost: ast.walk goes outside in
+    found, seen = [], []
+
+    def expect(node, what, where, allowed):
+        seen.append(what)
+        if not (inside.get(id(node)) == where and allowed):
+            found.append((node.lineno, what))
+
+    guards = {
+        id(statement): ast.unparse(node.test)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.If)
+        for statement in node.body
+    }
+    for node in ast.walk(tree):
+        text = ast.unparse(node) if isinstance(node, (ast.stmt, ast.expr)) else ""
+        if isinstance(node, ast.Name) and node.id == "updater":
+            if inside.get(id(node)) != "_update":
+                found.append((node.lineno, "updater"))
+        elif isinstance(node, ast.Call) and text.startswith("updater."):
+            if text.endswith(".run(*offer)"):
+                wanted = (
+                    "updater.Updater(self._profile, self.hand_over, self._may_update).run(*offer)"
+                )
+                expect(node, "run", "_update", text == wanted)
+        elif isinstance(node, ast.Attribute) and node.attr == "_update":
+            seen.append("_update")
+        elif isinstance(node, ast.Expr) and text == "self._update(offer)":
+            expect(node, "call", "_held_cycle", guards.get(id(node)) == "offer is not None")
+        elif isinstance(node, ast.Assign) and "offer" in map(ast.unparse, node.targets):
+            values = {"_held_cycle": "self._report(", "_report": "update_offer(answer.body)"}
+            start = values.get(inside.get(id(node)))
+            right = start is not None and ast.unparse(node.value).startswith(start)
+            if right and start.startswith("update_offer"):
+                right = guards.get(id(node)) == "answer.status == 200 and answer.body is not None"
+            expect(node, "offer", inside.get(id(node)), right)
+        elif isinstance(node, ast.Return) and inside.get(id(node)) == "_report":
+            if text not in ("return None", "return offer"):
+                found.append((node.lineno, text))
+    if sorted(seen) != ["_update", "call", "offer", "offer", "run"]:
+        found.append((0, f"not one of each: {sorted(seen)}"))
     return found
 
 
@@ -131,7 +240,7 @@ class Imports(unittest.TestCase):
             with self.subTest(path.name):
                 self.assertEqual(violations(path), [])
 
-    def test_only_the_one_shot_module_starts_a_process_and_the_reporter_never_reaches_it(self):
+    def test_only_the_one_module_starts_a_process_and_the_reporter_never_names_it(self):
         for path in sorted(PLUGIN.rglob("*.py")):
             text = path.read_text("utf-8")
             with self.subTest(path.name):
@@ -153,6 +262,84 @@ class Imports(unittest.TestCase):
         self.assertNotIn("shell=True", text)
         self.assertIn("stdin=subprocess.DEVNULL", text)
         self.assertIn("env=child_environment(", text)
+        self.assertIn("start_new_session=True", text)
+        self.assertEqual(len(re.findall(r"subprocess\.(Popen|run|call|check_\w+)\(", text)), 1)
+
+    def test_a_valid_update_is_the_reporters_only_way_to_the_updater(self):
+        self.assertEqual(importers(PLUGIN, UPDATER_MODULE), {REPORTER_MODULE})
+        self.assertEqual(ways_to_the_updater(PLUGIN / REPORTER_MODULE), [])
+
+    def test_every_other_way_from_the_reporter_to_the_updater_is_found(self):
+        text = (PLUGIN / REPORTER_MODULE).read_text("utf-8")
+        offer = "            offer = update_offer(answer.body)\n"
+        call = "                self._update(offer)\n"
+        for old, new in (
+            (offer, "            offer = answer.body['next'].values()\n"),
+            (offer, offer + "            offer = ('0.4.1', 'main')\n"),
+            (call, call + "            self._update(('0.4.1', 'main'))\n"),
+            ("            if offer is not None:\n", "            if True:\n"),
+            ("answer.status == 200 and answer.body is not None", "answer.body is not None"),
+            ("                return\n            while True:", "                updater.Updater(1, 2).run(3, 4)\n            while True:"),
+            (".run(*offer)", ".run('0.4.1', 'main')"),
+            ("            return offer\n", "            return answer.body\n"),
+        ):
+            with self.subTest(new.strip()), tempfile.TemporaryDirectory() as made:
+                self.assertEqual(text.count(old), 1, old)
+                planted = Path(made) / REPORTER_MODULE
+                planted.write_text(text.replace(old, new))
+                self.assertNotEqual(ways_to_the_updater(planted), [])
+
+    def test_only_the_updater_reaches_the_mirror_check_and_the_installer(self):
+        self.assertEqual(imported(PLUGIN / UPDATER_MODULE), UPDATER_IMPORTS)
+        self.assertEqual(importers(PLUGIN, MIRROR_MODULE), {UPDATER_MODULE})
+        self.assertEqual(imported(PLUGIN / MIRROR_MODULE), MIRROR_IMPORTS)
+        text = (PLUGIN / MIRROR_MODULE).read_text("utf-8")
+        self.assertNotRegex(text, r"\b(open|print|logger|logging)\b")
+        for path in PLUGIN.rglob("*.py"):  # who may start the installer at all
+            self.assertEqual(
+                ".siblings" in imported(path), path.name in ("enrol.py", UPDATER_MODULE), path.name
+            )
+
+    def test_an_update_installs_only_from_the_address_the_check_asks(self):
+        mirror, siblings = part("mirror"), part("siblings")
+        repository = f"https://{mirror.HOST}{mirror.PATH.partition('/info/refs?')[0]}"
+        self.assertEqual(siblings.MIRROR_INSTALL, f"{repository}#agent-fleet")
+        self.assertIsNotNone(siblings.MIRROR_SOURCE.fullmatch(siblings.MIRROR_INSTALL))
+        text = (PLUGIN / UPDATER_MODULE).read_text("utf-8")
+        (call,) = re.findall(r"siblings\.install\(.*\)", text)
+        self.assertEqual(call, "siblings.install(self._root, name, siblings.MIRROR_INSTALL, commit, True)")
+
+    def test_what_an_update_runs_on_is_loaded_before_it_begins(self):
+        """An import inside a function would bring the new version's module into the old code:
+        the reporter's too, whose thread the updater runs in."""
+        reached, waiting = set(), [REPORTER_MODULE]
+        while waiting:
+            name = waiting.pop()
+            if name in reached or not (PLUGIN / name).exists():
+                continue
+            reached.add(name)
+            waiting += [f"{m[1:]}.py" for m in imported(PLUGIN / name) if m.startswith(".")]
+            self.assertEqual(late_imports(PLUGIN / name), [], name)
+        self.assertLessEqual({"updater.py", "siblings.py", "inventory.py", "mirror.py"}, reached)
+        with tempfile.TemporaryDirectory() as made:
+            planted = Path(made) / "updater.py"
+            planted.write_text("from . import a\ndef f():\n    from . import state\n")
+            self.assertEqual(late_imports(planted), [3])
+
+    def test_a_planted_import_of_the_mirror_check_or_the_updater_is_found(self):
+        ways = (
+            "from . import {0}\n", "from . import state, {0} as m\n",
+            "from .{0} import x\n", "def f():\n    from . import {0}\n",
+        )
+        named = (
+            (MIRROR_MODULE, "def f(package):\n    package.mirror.check('0.4.0', '')\n"),
+            (UPDATER_MODULE, "def f(package):\n    package.updater.Updater(1, 2)\n"),
+        )
+        for module, use in named:
+            for source in [way.format(module.removesuffix(".py")) for way in ways] + [use]:
+                with self.subTest(source), tempfile.TemporaryDirectory() as made:
+                    (Path(made) / "reporter.py").write_text(source)
+                    self.assertEqual(importers(Path(made), module), {"reporter.py"})
 
     def test_the_planted_violation_is_found(self):
         """The rule above is a test, not a hope: a process started anywhere else is red."""
@@ -161,8 +348,10 @@ class Imports(unittest.TestCase):
             planted.write_text("import subprocess\n")
             self.assertEqual(violations(planted), [(1, "module subprocess")])
             allowed = Path(made) / PROCESS_MODULE
-            allowed.write_text("import subprocess\n")
+            allowed.write_text("import subprocess\nsubprocess.Popen\n")
             self.assertEqual(violations(allowed), [])
+            planted.write_text("def f(s):\n    s.Popen\n")
+            self.assertEqual(violations(planted), [(2, "name Popen")])
 
     def test_the_list_holds_nothing_the_plugin_does_not_use(self):
         text = "\n".join(p.read_text("utf-8") for p in PLUGIN.rglob("*.py"))
@@ -173,7 +362,7 @@ class Imports(unittest.TestCase):
 
     def test_every_hermes_import_is_in_each_tested_versions_published_api(self):
         tags = sorted(p for p in VENDORED.iterdir() if p.is_dir())
-        self.assertEqual([p.name for p in tags], ["v0.22.5", "v0.23.3", "v1.0.6"])
+        self.assertEqual([p.name for p in tags], ["v0.22.7", "v0.23.3", "v1.0.6"])
         for tag in tags:
             published = published_api(tag)
             private = {

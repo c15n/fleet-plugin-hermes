@@ -43,7 +43,9 @@ def start(ctx):
 def settings(ctx):
     enabled = ctx.get_config("enabled", True)
     minutes = ctx.get_config("interval_minutes", DEFAULT_INTERVAL_MINUTES)
-    return enabled is not False, interval_minutes(minutes)
+    # Only `true` lets code be replaced: whatever else stands there, somebody meant to stop it.
+    auto_update = ctx.get_config("auto_update", True) is True
+    return enabled is not False, interval_minutes(minutes), auto_update
 
 
 def data_dir():

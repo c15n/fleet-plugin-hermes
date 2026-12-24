@@ -3,6 +3,26 @@
 Releases of the plugin, published with it. Versions follow semver; the observation contract
 it speaks has its own version (`observation: 1`).
 
+## 0.4.0 (2026-12-24)
+
+- Updates itself: when Fleet names a released version (`X.Y.Z` and its full commit), the plugin
+  asks the public mirror itself whether that version exists at exactly that commit, installs it
+  with Hermes' own installer, waits until Fleet accepts a report of the new version, and puts the
+  old one back if it does not start or its report is refused. A `404` that is not Fleet's own, as a
+  proxy answers while Fleet is deployed anew, is no refusal. Then the installation's other
+  profiles follow, if they belong to the same deployment. Nothing but `agent-fleet` is updated, and
+  never to a version before 0.4.0 or from another source.
+- A new setting, `auto_update` (default `true`): `false` keeps the plugin at its version. An update
+  never switches the plugin on where it is disabled.
+- Every report says when updates are off (`auto_update_off`) or impossible because the plugin was
+  not installed from the public mirror (`update_other_source`), and why the last update failed.
+- Asks one more address, `github.com`, and only for an update Fleet named.
+- Counts what it receives from Fleet, headers included: no declared length makes it read more than
+  64 KiB.
+- Needs Hermes 0.22.7 or newer (before: 0.22.5). On an older one Hermes refuses the install and the
+  installed version goes on reporting: update Hermes first. Tested on 0.22.7, 0.23.3 and 1.0.6.
+- An update from 0.3.0 or older is the last one by hand.
+
 ## 0.3.0 (2026-12-20)
 
 - One command sets up every profile of a container: `hermes agent-fleet enrol <fleet address>
@@ -24,6 +44,12 @@ it speaks has its own version (`observation: 1`).
 - Counts only live profiles, and the default profile names the ones that do not report, and
   why (names only, never anything else of them).
 - A copied enrolment (`hermes profile create --clone-all`) is no longer used by the copy.
+
+**Known problem (found 2026-12-23):** on Hermes 0.22.5, `--all-profiles` in an installation with more
+than one profile makes Hermes build a Python environment without its gateway's packages. When the
+gateway's process next restarts by itself, it comes up without its API server; its log says
+`API Server: aiohttp not installed`. Restarting the container repairs it; updating Hermes to 0.22.7
+or newer does so for good. 0.1.0, 0.2.0 and other versions of Hermes are not affected.
 
 ## 0.2.0 (2026-12-20)
 

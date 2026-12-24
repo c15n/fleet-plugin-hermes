@@ -319,15 +319,16 @@ class Cycle(PluginCase):
 
     def test_a_refused_report_is_retried_never_stopped(self):
         """0.2.0 stopped here; one slip in Fleet would have silenced every agent (ADR-0053)."""
-        for status, code in (
-            (400, "report_refused"),
-            (404, "status_404"),
-            (409, "agent_mismatch"),
-            (413, "report_refused"),
+        for status, body, code in (
+            (400, None, "report_refused"),
+            (404, {"error": "not_found"}, "status_404"),
+            (404, b"404 page not found\n", "answer_not_from_fleet"),
+            (409, None, "agent_mismatch"),
+            (413, None, "report_refused"),
         ):
-            with self.subTest(status):
+            with self.subTest(status=status, body=body):
                 fleet = self.fleet()
-                fleet.status = status
+                fleet.status, fleet.body = status, body
                 profile = self.enrolled(fleet.url)
                 self._release_all()
                 reporter = self.reporter(profile)
@@ -340,10 +341,29 @@ class Cycle(PluginCase):
                 self.assertGreaterEqual(wait, 5 * 60 - 2)
                 self.assertLessEqual(wait, 6 * 60 + 2)
                 reporter._memory["retry_at"] = time.time() - 1
-                fleet.status = 200
+                fleet.status, fleet.body = 200, None
                 reporter.cycle()
                 self.assertEqual(len(fleet.reports()), 2)
                 self.assertEqual(self.kept(profile)["result"], "reported")
+
+    def test_only_a_404_without_fleets_error_body_is_not_from_fleet(self):
+        """ADR-0064: what the updater reads as no verdict on a release, and nothing beside it."""
+        reporter, updater = part("reporter"), part("updater")
+        for body in ({"error": "not_found"}, {"error": ""}, {"error": "x", "more": 1}):
+            with self.subTest(body):
+                code = reporter.refusal(part("transport").Answer(404, body, None))
+                self.assertEqual(code, "status_404")
+                self.assertIs(updater.verdict(code), False)
+        for body in (None, {}, {"message": "x"}, {"error": None}, {"error": 404}, {"error": ["x"]}):
+            with self.subTest(body):
+                code = reporter.refusal(part("transport").Answer(404, body, None))
+                self.assertEqual(code, "answer_not_from_fleet")
+                self.assertIsNone(updater.verdict(code))
+        for status in (400, 402, 403, 405, 408, 409, 410, 413, 415, 418, 421, 422, 451, 499):
+            for body in (None, {}, {"error": "x"}):
+                with self.subTest(status=status, body=body):
+                    code = reporter.refusal(part("transport").Answer(status, body, None))
+                    self.assertIs(updater.verdict(code), False)
 
     def test_fleet_says_sleep_and_the_plugin_waits_that_long(self):
         fleet = self.fleet()

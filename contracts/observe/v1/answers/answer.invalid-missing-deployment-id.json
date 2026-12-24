@@ -1,0 +1,6 @@
+{
+  "next": {
+    "action": "sleep",
+    "seconds": 3600
+  }
+}

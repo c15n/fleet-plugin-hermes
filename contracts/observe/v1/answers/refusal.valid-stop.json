@@ -1,0 +1,6 @@
+{
+  "error": "unauthorized",
+  "next": {
+    "action": "stop"
+  }
+}

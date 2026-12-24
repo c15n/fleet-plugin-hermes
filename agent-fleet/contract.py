@@ -44,6 +44,42 @@ TIERS = ("local", "external", "plugin", "hermes", "hub")
 UNOBSERVED_REASONS = ("plugin_missing", "not_enrolled", "name_unsupported")
 TRANSPORTS = ("stdio", "http", "sse", "unknown")
 
+# What a report's `warnings` say about updates (ADR-0060), besides what else they may hold.
+# The setting `auto_update` is off: Fleet need not offer one.
+AUTO_UPDATE_OFF = "auto_update_off"
+# The two reasons why this copy of the plugin can never update itself as it is installed.
+UPDATE_OTHER_SOURCE = "update_other_source"
+UPDATE_PREVIOUS_UNKNOWN = "update_previous_unknown"
+UPDATE_INTERRUPTED = "update_interrupted"
+# The failures of `updater.py` and `mirror.py`: nothing else is ever sent as one. Not here:
+# what is no failure (busy, waiting, current) and a neighbour's failure, which is no fact
+# about this agent; the neighbour reports for itself.
+UPDATE_FAILURES = frozenset(
+    {
+        UPDATE_OTHER_SOURCE,
+        UPDATE_PREVIOUS_UNKNOWN,
+        UPDATE_INTERRUPTED,
+        "update_malformed",
+        "update_version_too_old",
+        "update_tag_missing",
+        "update_tag_mismatch",
+        "update_mirror_unreachable",
+        "update_mirror_unreadable",
+        "update_not_loaded",
+        "update_disabled",
+        "update_hermes_no_answer",
+        "update_lock_unavailable",
+        "update_memory_unusable",
+        "update_state_not_writable",
+        "update_install_failed",
+        "update_did_not_start",
+        "update_report_refused",
+        "update_unconfirmed",
+        "update_overtaken",
+        "update_put_back_failed",
+    }
+)
+
 
 class ContractError(Exception):
     """A value the contract does not allow: where and which rule, never the value."""

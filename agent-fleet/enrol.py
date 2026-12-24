@@ -183,7 +183,7 @@ def enrol_all(address, running, inside_hermes):
         return 1
     if transport.normalize_url(address) is None:
         raise Refusal("address_invalid")
-    from . import siblings  # the one module that starts a process; never on the reporter's path
+    from . import siblings  # the one module that starts a process
 
     def enrol_one(profile, code, replace):
         enrol(address, profile, replace, inside_hermes, code)
@@ -304,7 +304,7 @@ def status(profile):
 
 def unenrol(profile):
     removed = False
-    for name in (state.ENROLMENT_FILE, state.STATE_FILE):
+    for name in (state.ENROLMENT_FILE, state.STATE_FILE, state.SHARED_FILE):
         try:
             os.unlink(profile.data_dir / name)
             removed = removed or name == state.ENROLMENT_FILE

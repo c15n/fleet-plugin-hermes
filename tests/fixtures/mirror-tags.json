@@ -1,0 +1,131 @@
+{
+  "about": "Git's answer to info/refs as the plugin (tests/test_mirror.py) and Fleet (tests/unit/integrations/plugin-mirror.test.ts) must both read it. `body`: one character per byte (latin-1). `tags`: null when the answer is refused as a whole. Fleet takes a lightweight tag's own commit; the plugin never confirms one.",
+  "cases": [
+    {
+      "name": "the mirror's answer of 2026-12-23",
+      "body": "001e# service=git-upload-pack\n00000159d8886fd9d9fa1b8d45e0e00f1c696d26b88d8e51 HEAD\u0000multi_ack thin-pack side-band side-band-64k ofs-delta shallow deepen-since deepen-not deepen-relative no-progress include-tag multi_ack_detailed allow-tip-sha1-in-want allow-reachable-sha1-in-want no-done symref=HEAD:refs/heads/main filter object-format=sha1 agent=git/github-b3846aa8ef1f-Linux\n003dd8886fd9d9fa1b8d45e0e00f1c696d26b88d8e51 refs/heads/main\n003e550e9adf823f25a4ddf3fb87c5131960b03a9269 refs/tags/v0.1.0\n004110c14ffa64ea1f9143165722f3c9442f9c9d8a78 refs/tags/v0.1.0^{}\n003e27f1d219e028d50a2c46bc9dac31dc8b968c7277 refs/tags/v0.2.0\n00415c149fd7a3fb1eca4c9d4971611b75af1c9647b2 refs/tags/v0.2.0^{}\n003eea4931a68cb47659f97f8034c3dc35a90bfa52e0 refs/tags/v0.3.0\n0041d8886fd9d9fa1b8d45e0e00f1c696d26b88d8e51 refs/tags/v0.3.0^{}\n0000",
+      "tags": {
+        "v0.1.0": {
+          "commit": "10c14ffa64ea1f9143165722f3c9442f9c9d8a78",
+          "annotated": true
+        },
+        "v0.2.0": {
+          "commit": "5c149fd7a3fb1eca4c9d4971611b75af1c9647b2",
+          "annotated": true
+        },
+        "v0.3.0": {
+          "commit": "d8886fd9d9fa1b8d45e0e00f1c696d26b88d8e51",
+          "annotated": true
+        }
+      }
+    },
+    {
+      "name": "a lightweight tag beside an annotated one",
+      "body": "001e# service=git-upload-pack\n0000003aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\u0000agent=x\n003ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb refs/tags/v1.0.0\n0041aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/tags/v1.0.0^{}\n003ecccccccccccccccccccccccccccccccccccccccc refs/tags/v1.0.1\n0000",
+      "tags": {
+        "v1.0.0": {
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "annotated": true
+        },
+        "v1.0.1": {
+          "commit": "cccccccccccccccccccccccccccccccccccccccc",
+          "annotated": false
+        }
+      }
+    },
+    {
+      "name": "other refs left out, names in any language",
+      "body": "001e# service=git-upload-pack\n0000003baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/\u00c3\u00a0\n003baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/v9\n003ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb refs/tags/latest\n003ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb refs/tags/v1.0.0\n0041aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/tags/v1.0.0^{}\n003ecccccccccccccccccccccccccccccccccccccccc refs/tags/voil\u00c3\u00a0\n0000",
+      "tags": {
+        "v1.0.0": {
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "annotated": true
+        },
+        "voil\u00c3\u00a0": {
+          "commit": "cccccccccccccccccccccccccccccccccccccccc",
+          "annotated": false
+        }
+      }
+    },
+    {
+      "name": "an empty repository",
+      "body": "001e# service=git-upload-pack\n000000450000000000000000000000000000000000000000 capabilities^{}\u0000agent=x\n0000",
+      "tags": {}
+    },
+    {
+      "name": "nothing",
+      "body": "",
+      "tags": null
+    },
+    {
+      "name": "text",
+      "body": "not git",
+      "tags": null
+    },
+    {
+      "name": "another service",
+      "body": "001e# service=git-uploax-pack\n0000003aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\u0000agent=x\n003ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb refs/tags/v1.0.0\n0041aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/tags/v1.0.0^{}\n0000",
+      "tags": null
+    },
+    {
+      "name": "a cut answer",
+      "body": "001e# service=git-upload-pack\n0000003aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\u0000agent=x\n003ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb refs/tags/v1.0.0\n0041aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tags": null
+    },
+    {
+      "name": "an answer without its end",
+      "body": "001e# service=git-upload-pack\n0000003aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\u0000agent=x\n003ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb refs/tags/v1.0.0\n0041aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/tags/v1.0.0^{}\n",
+      "tags": null
+    },
+    {
+      "name": "only its beginning",
+      "body": "001e# service=git-upload-pack\n0000",
+      "tags": null
+    },
+    {
+      "name": "something after the end",
+      "body": "001e# service=git-upload-pack\n0000003aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\u0000agent=x\n003ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb refs/tags/v1.0.0\n0041aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/tags/v1.0.0^{}\n00000000",
+      "tags": null
+    },
+    {
+      "name": "a length beyond the answer",
+      "body": "001e# service=git-upload-pack\n0000003aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\u0000agent=x\n003ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb refs/tags/v1.0.0\n0041aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/tags/v1.0.0^{}\nfff0aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tags": null
+    },
+    {
+      "name": "a reserved length",
+      "body": "001e# service=git-upload-pack\n0000003aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\u0000agent=x\n003ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb refs/tags/v1.0.0\n0041aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/tags/v1.0.0^{}\n00030000",
+      "tags": null
+    },
+    {
+      "name": "a length in upper case",
+      "body": "001e# service=git-upload-pack\n0000003aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HEAD\u0000agent=x\n003Ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb refs/tags/v1.0.0\n0041aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/tags/v1.0.0^{}\n0000",
+      "tags": null
+    },
+    {
+      "name": "a short id",
+      "body": "001e# service=git-upload-pack\n0000003daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/tags/v1.0.0\n0000",
+      "tags": null
+    },
+    {
+      "name": "an id in upper case",
+      "body": "001e# service=git-upload-pack\n0000003eAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA refs/tags/v1.0.0\n0000",
+      "tags": null
+    },
+    {
+      "name": "a tag twice",
+      "body": "001e# service=git-upload-pack\n0000003eaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/tags/v1.0.0\n003ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb refs/tags/v1.0.0\n0000",
+      "tags": null
+    },
+    {
+      "name": "a commit without its tag",
+      "body": "001e# service=git-upload-pack\n00000041aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/tags/v1.0.0^{}\n0000",
+      "tags": null
+    },
+    {
+      "name": "two commits for a tag",
+      "body": "001e# service=git-upload-pack\n0000003eaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/tags/v1.0.0\n0041bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb refs/tags/v1.0.0^{}\n0041cccccccccccccccccccccccccccccccccccccccc refs/tags/v1.0.0^{}\n0000",
+      "tags": null
+    }
+  ]
+}

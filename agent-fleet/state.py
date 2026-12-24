@@ -4,8 +4,13 @@
     enrolment.json   Fleet's address, the observe token, the agent id (0600)
     state.json       the last result, the backoff, why reporting stopped
     lease.lock       one reporter per profile (lease.py)
+    shared.json      for the installation's other profiles: this one's deployment and whether
+                     it may be updated, with the time that was last true (ADR-0060);
+                     written by the reporter from 0.4.0 on
 `<root home>/plugin-data/agent-fleet/install_id`
     one random UUID per installation, shared by its profiles
+`<root home>/plugin-data/agent-fleet/update.lock`, `update.json`
+    one updater per installation, and what it remembers (updater.py)
 
 Every write goes to a temporary file first and replaces the old one in one step.
 """
@@ -22,8 +27,16 @@ PLUGIN_DIR_NAME = "agent-fleet"
 ENROLMENT_FILE = "enrolment.json"
 STATE_FILE = "state.json"
 LEASE_FILE = "lease.lock"
+SHARED_FILE = "shared.json"
+UPDATE_FILE = "update.json"
 INSTALL_ID_FILE = "install_id"
 MAX_FILE_BYTES = 64 * 1024
+
+# `shared.json`: its reporter writes it anew after REFRESH, or at once when something changed;
+# another profile believes it for FRESH. In between lie a gateway that has stopped and whose
+# admin may have changed the settings since: that profile is then left alone.
+SHARED_REFRESH_SECONDS = 10 * 60
+SHARED_FRESH_SECONDS = 30 * 60
 
 
 class StateError(Exception):
@@ -184,6 +197,44 @@ def load_enrolment(data_dir, native_key=None):
     if native_key is not None and owner is not None and owner != native_key:
         return None
     return Enrolment(url, token, agent_id, enrolment_id, owner)
+
+
+def age(moment, now):
+    """The seconds since a written moment, or None for anything that is no moment of the past:
+    one in the future says that a clock moved, and then nothing is known."""
+    if isinstance(moment, bool) or not isinstance(moment, (int, float)) or not abs(moment) < 1e12:
+        return None
+    return now - moment if moment <= now else None
+
+
+def load_shared(profile, now):
+    """`(deployment, may be updated)` as the profile's own reporter left them. The deployment is
+    Fleet's address and the id that Fleet gave it: an id alone says nothing about another
+    Fleet's. It is None unless it was learned with the enrolment the profile has now and written down again
+    within the last SHARED_FRESH_SECONDS; only a written `true` lets others update it."""
+    enrolment = load_enrolment(profile.data_dir, profile.native_key)
+    kept = read_json(profile.data_dir / SHARED_FILE)
+    if enrolment is None or kept is None or kept.get("enrolment_id") != enrolment.enrolment_id:
+        return None, False
+    since = age(kept.get("refreshed_at"), now)
+    if since is None or since > SHARED_FRESH_SECONDS:
+        return None, False
+    deployment_id = kept.get("deployment_id")
+    if not contract.matches(contract.UUID, deployment_id):
+        return None, False
+    return (enrolment.fleet_url, deployment_id.lower()), kept.get("auto_update") is True
+
+
+def load_update_failure(profile):
+    """`(code, commit)` of the installation's last update if this profile led it and it failed,
+    else None (ADR-0060). `updater.py` writes the file; only codes it knows are taken from it."""
+    kept = read_json(profile.root_data_dir / UPDATE_FILE) or {}
+    code, commit = kept.get("code"), kept.get("commit")
+    if kept.get("profile") != profile.native_key or not isinstance(code, str):
+        return None
+    if code not in contract.UPDATE_FAILURES or not contract.matches(contract.COMMIT, commit):
+        return None
+    return code, commit
 
 
 # ---- the installation id ---------------------------------------------------------------

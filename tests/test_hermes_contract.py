@@ -12,16 +12,16 @@ from tests.test_boundary import HERMES_IMPORTS, NOT_OFFERED
 
 # SHA-256 of every file, as `shasum -a 256` prints it.
 PINS = {
-    "v0.22.5": """
+    "v0.22.7": """
 821556e6336796450ab852d375117b48a4887e71d255794fd6318d99982a5ab6  LICENSE
-870ad9935a62968636d6a14d160c0269dfbefd8091ab3cb71be78b30bef6360f  hermes_constants.py
+74d849629c176703d48f9aa43a245fd8819545ac908c805e347db7d691976510  hermes_constants.py
 ac81dcf489c698891f0edebfe26845a75c50d2bde77ec3be8d7938a85c79f1fc  memory_provider.py
 6a4ab05b8621ec1cd66a5abbe30fa32ed5bddddea95903036da01f0af1af94ce  package_init.py
 97a396933dab9e8f3a2d3bf1d437881c5d2677cd2c0e993f05c681d489a7c758  plugin_storage.py
-0ab7e1a646086f4bc6625141b7aafea28767d61d47cf71ccfc20ce6d03077ad9  plugin_validate_private_imports.py
-a1ae6586cb5d968cb1fb6a499960c6a75e078f355ef328b5c906f73ec64aff20  plugins.py
-f75e1047efba2640daefa2f03b897db12ac74890792621151ed9fbfd974176b8  skills_tool.py
-2a422bbd2b32691d871b4fe550cd687be0bbb49989a76fedda8c00432d4944a9  version_info.py
+65677d506ed3643d685bab60cccd94db867898b744e6abc1e12025f014895ca1  plugin_validate_private_imports.py
+0da0ebe88da76f4a73d77fcc6942ef549154abbc573d52d74c1608bcb61efce4  plugins.py
+0b6fbd304a6fff74c3e1afee3e959985b2205dc1926c7474ca5cc7a8bd8ea107  skills_tool.py
+c9063a4a9b0ae7dd7027bf58955f3890b0ac671caa9be5fbd3f5bce02bcea0da  version_info.py
 """,
     "v0.23.3": """
 821556e6336796450ab852d375117b48a4887e71d255794fd6318d99982a5ab6  LICENSE
@@ -143,14 +143,13 @@ class HermesContract(unittest.TestCase):
 
     def test_what_the_plugin_relies_on_in_their_answers(self):
         for directory in self.each():
-            agent = functions(directory / "version_info.py").get("hermes_user_agent")
-            if agent is None:  # then the package itself must name its version
+            said = "{product}/{get_version_info().base_version}"
+            agent = functions(directory / "version_info.py")["hermes_user_agent"]
+            self.assertIn(said, ast.unparse(agent))
+            if (directory / "package_init.py").exists():  # the way asked next (ADR-0051)
                 package = ast.unparse(functions(directory / "package_init.py")["__getattr__"])
                 self.assertIn("name != '__version__'", package)
                 self.assertIn("get('baseVersion')", package)
-            else:
-                said = "{product}/{get_version_info().base_version}"
-                self.assertIn(said, ast.unparse(agent))
             rows = ast.unparse(functions(directory / "skills_tool.py")["find_all_skills"])
             for key in ("'name'", "'category'"):
                 self.assertIn(key, rows)

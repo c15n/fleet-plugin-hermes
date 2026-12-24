@@ -18,6 +18,7 @@ from . import contract
 
 CONNECT_SECONDS = 5.0
 TOTAL_SECONDS = 15.0
+# Everything received, headers included; Fleet's answers are a few hundred bytes.
 MAX_ANSWER_BYTES = 64 * 1024
 
 # Plain http to this machine, for the plugin's own tests: they set this constant. There is
@@ -36,6 +37,10 @@ class TransportError(Exception):
     def __init__(self, code):
         super().__init__(code)
         self.code = code
+
+
+class TooLarge(Exception):
+    """The other side sent more than the limit of its reader."""
 
 
 class Answer:
@@ -69,7 +74,7 @@ def normalize_url(text):
     return f"{parts.scheme}://{name}" + (f":{port}" if port is not None else "")
 
 
-class _Deadline:
+class Deadline:
     def __init__(self, seconds):
         self._end = time.monotonic() + seconds
 
@@ -80,35 +85,35 @@ class _Deadline:
         return left
 
 
-class _BoundedReader(io.RawIOBase):
-    """Reads from the socket with the time that is left, not a fresh timeout per read."""
+class BoundedReader(io.RawIOBase):
+    """Reads from the socket with the time that is left, not a fresh timeout per read, and
+    counts what it gives before http.client reads any of it: a length the answer declares
+    never decides how much is read. `mirror.py` reads with it too."""
 
-    def __init__(self, connection, deadline):
+    def __init__(self, connection, deadline, limit):
         super().__init__()
         self._connection = connection
         self._deadline = deadline
+        self._left = limit
 
     def readable(self):
         return True
 
     def readinto(self, buffer):
         self._connection.settimeout(self._deadline.remaining())
-        return self._connection.recv_into(buffer)
+        count = self._connection.recv_into(buffer)
+        self._left -= count
+        if self._left < 0:
+            raise TooLarge
+        return count
+
+    def makefile(self, _mode):  # what http.client.HTTPResponse needs of a socket
+        return io.BufferedReader(self)
 
 
-class _Readable:
-    """What http.client.HTTPResponse needs of a socket."""
-
-    def __init__(self, connection, deadline):
-        self._reader = io.BufferedReader(_BoundedReader(connection, deadline))
-
-    def makefile(self, _mode):
-        return self._reader
-
-
-def _connect(host, port, total):
+def connect(host, port, total):
     """The first address that accepts, all of them together within CONNECT_SECONDS."""
-    budget = _Deadline(min(CONNECT_SECONDS, total.remaining()))
+    budget = Deadline(min(CONNECT_SECONDS, total.remaining()))
     failure = TimeoutError()
     for family, kind, protocol, _name, address in socket.getaddrinfo(
         host, port, type=socket.SOCK_STREAM
@@ -131,10 +136,10 @@ def post(origin, path, body, user_agent, token=None):
     parts = urlsplit(origin)
     secure = parts.scheme == "https"
     port = parts.port if parts.port is not None else (443 if secure else 80)
-    deadline = _Deadline(TOTAL_SECONDS)
+    deadline = Deadline(TOTAL_SECONDS)
     connection = None
     try:
-        connection = _connect(parts.hostname, port, deadline)
+        connection = connect(parts.hostname, port, deadline)
         if secure:
             connection.settimeout(deadline.remaining())
             context = ssl.create_default_context()
@@ -151,6 +156,8 @@ def post(origin, path, body, user_agent, token=None):
         raise TransportError("host_unknown") from None
     except TimeoutError:
         raise TransportError("timeout") from None
+    except TooLarge:
+        raise TransportError("answer_too_large") from None
     except http.client.HTTPException:
         raise TransportError("answer_invalid") from None
     except (OSError, ValueError):
@@ -178,16 +185,15 @@ def _request(host, path, body, user_agent, token):
 
 
 def _read_answer(connection, deadline):
-    response = http.client.HTTPResponse(_Readable(connection, deadline), method="POST")
+    reader = BoundedReader(connection, deadline, MAX_ANSWER_BYTES)
+    response = http.client.HTTPResponse(reader, method="POST")
     try:
         response.begin()
-        data = response.read(MAX_ANSWER_BYTES + 1)
+        data = response.read(MAX_ANSWER_BYTES)
         retry_after = _seconds(response.getheader("Retry-After"))
         status = response.status
     finally:
         response.close()
-    if len(data) > MAX_ANSWER_BYTES:
-        raise TransportError("answer_too_large")
     try:
         value = json.loads(data)
     except (ValueError, RecursionError):

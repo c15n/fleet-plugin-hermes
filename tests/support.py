@@ -34,14 +34,14 @@ AGENT_ID = "5b0c3a9e-2f1d-4c7b-9a64-0d8e7f6a5b4c"
 INSTALL_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
 
 
-def examples():
-    """The contract's shared examples: in Fleet's repository beside this folder, in the
-    public mirror inside it."""
+def examples(kind="examples"):
+    """The contract's shared examples, or Fleet's `answers`: in Fleet's repository beside this
+    folder, in the public mirror inside it."""
     for base in (ROOT.parent, ROOT):
-        found = base / "contracts" / "observe" / "v1" / "examples"
+        found = base / "contracts" / "observe" / "v1" / kind
         if found.is_dir():
             return found
-    raise FileNotFoundError("contracts/observe/v1/examples")
+    raise FileNotFoundError(f"contracts/observe/v1/{kind}")
 
 
 def load_plugin(directory=PLUGIN, name=PACKAGE):
@@ -437,8 +437,8 @@ class PluginCase(unittest.TestCase):
         state.write_json(profile.data_dir / state.ENROLMENT_FILE, enrolment.to_json())
         return profile
 
-    def reporter(self, profile, enabled=True, minutes=5):
-        reporter = part("reporter").Reporter(profile, lambda: (enabled, minutes))
+    def reporter(self, profile, enabled=True, minutes=5, auto_update=True):
+        reporter = part("reporter").Reporter(profile, lambda: (enabled, minutes, auto_update))
         self.addCleanup(self._release, reporter)
         return reporter
 
