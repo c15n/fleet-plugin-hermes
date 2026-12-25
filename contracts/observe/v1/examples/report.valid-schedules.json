@@ -1,0 +1,103 @@
+{
+  "observation": 1,
+  "sent_at": "2026-12-26T08:30:00Z",
+  "report_interval_seconds": 60,
+  "agent": {
+    "native_key": "default",
+    "framework": {
+      "name": "hermes",
+      "version": "0.23.3",
+      "detected_by": "user_agent"
+    },
+    "plugin": {
+      "name": "agent-fleet",
+      "version": "0.5.0",
+      "revision": null,
+      "source": "unknown",
+      "tree": "unknown"
+    }
+  },
+  "deployment": {
+    "install_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+    "root_profile": true,
+    "profile_count": 0
+  },
+  "inventory": {
+    "skills": {
+      "bundled_count": 0,
+      "unlisted_count": 0,
+      "items": []
+    },
+    "plugins": [],
+    "connections": [],
+    "model": {
+      "provider": null,
+      "model": null
+    },
+    "memory_provider": null
+  },
+  "capabilities": [],
+  "warnings": [],
+  "schedules": {
+    "jobs": [
+      {
+        "id": "2629ae742937",
+        "name": "Tägliche Prüfung: Übersicht",
+        "schedule": {
+          "kind": "cron",
+          "expression": "0 9 * * MON-FRI"
+        },
+        "state": "scheduled",
+        "next_run_at": "2026-12-28T09:00:00+01:00",
+        "last_run_at": "2026-12-25T09:01:12.180557+01:00",
+        "last_result": "ok"
+      },
+      {
+        "id": "b777e663b338",
+        "name": "Backup prüfen",
+        "schedule": {
+          "kind": "interval",
+          "minutes": 30
+        },
+        "state": "running",
+        "next_run_at": null,
+        "last_run_at": "2026-12-26T08:00:02+00:00",
+        "last_result": "error"
+      },
+      {
+        "id": "14210d7677ca",
+        "name": null,
+        "schedule": {
+          "kind": "interval",
+          "minutes": 120
+        },
+        "state": "paused",
+        "next_run_at": null,
+        "last_run_at": null,
+        "last_result": null
+      },
+      {
+        "id": "a3954a7db4bf",
+        "name": "Einmal 🎉",
+        "schedule": {
+          "kind": "once",
+          "at": "2026-12-25T20:14:31.121162+00:00"
+        },
+        "state": "finished",
+        "next_run_at": null,
+        "last_run_at": "2026-12-25T20:15:02+00:00",
+        "last_result": "delivery_failed"
+      },
+      {
+        "id": "ed0564a932fa",
+        "name": "Weekly",
+        "schedule": null,
+        "state": "error",
+        "next_run_at": null,
+        "last_run_at": null,
+        "last_result": "blocked_config"
+      }
+    ],
+    "unlisted_count": 2
+  }
+}

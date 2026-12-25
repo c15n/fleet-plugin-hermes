@@ -3,6 +3,25 @@
 Releases of the plugin, published with it. Versions follow semver; the observation contract
 it speaks has its own version (`observation: 1`).
 
+## 0.5.0 (2026-12-25)
+
+- Reports the profile's cron jobs: for each its id, name, schedule, state (on, running, paused, finished or
+  not schedulable), next run, last run and the result as a code. At most 100, those that run first;
+  the rest is counted. Read from Hermes' own file `cron/jobs.json`, which is never changed. They travel
+  with the ordinary report, so a run by itself sends none.
+- A job's name is the first free text a report holds. One that Hermes made itself, from the first 50
+  characters of the prompt or from the script, is left out, and so is one that looks like a path or an
+  address. Never sent: the prompt, the output, an error's text, a script, where a job delivers.
+- Says `schedules_unreadable` when the job file is there and cannot be read: empty, broken, too large or
+  not permitted. Jobs may not be running then.
+- Needs a Fleet that knows cron jobs to show them; an older one ignores them.
+- Several Hermes processes can load the plugin, and Hermes does not reload all of them after an install:
+  a dashboard behind a login, for example. Such a process went on reporting the old version for as long as
+  Fleet accepted its reports. Now it stops at its next look, within about a minute, and the installed
+  version reports. Only if none does for five minutes does the old code report again.
+- The change before takes effect with the first update **from** 0.5.0: during an update to it, the older
+  version decides. If an agent still reports 0.4.0 or 0.4.1 five minutes after that, restart its container.
+
 ## 0.4.1 (2026-12-24)
 
 - No functional change: only the version differs from 0.4.0. It exists to prove that installed

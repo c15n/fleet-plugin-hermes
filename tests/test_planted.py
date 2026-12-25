@@ -16,6 +16,41 @@ from unittest import mock
 from tests.support import PluginCase, part
 
 
+def planted_jobs(marker):
+    """Cron jobs as Hermes keeps them, the marker in everything but their id and times."""
+    base = {
+        "prompt": f"Tell {marker} what {marker} said today and send it to the usual place",
+        "skills": [marker],
+        "schedule": {"kind": "cron", "expr": "0 9 * * *", "display": f"daily for {marker}"},
+        "schedule_display": f"daily for {marker}",
+        "deliver": f"telegram:{marker}",
+        "origin": {"platform": "telegram", "chat_id": marker},
+        "enabled": True,
+        "state": "scheduled",
+        "next_run_at": "2026-12-28T09:00:00+01:00",
+        "last_run_at": "2026-12-25T09:00:00+01:00",
+        "last_status": "error",
+        "last_error": f"no route to {marker}",
+        "last_delivery_error": f"chat {marker} not found",
+        "last_failure": {"at": "2026-12-25T09:00:00+01:00", "detail": marker},
+        "monitor_url": f"https://{marker}.example.com/",
+        "workdir": f"/home/{marker}",
+        "base_url": f"https://{marker}.example.com",
+    }
+    script = f"/opt/data/scripts/{marker}/report.py"
+    return [
+        {**base, "id": "named", "name": "Tägliche Übersicht"},
+        {**base, "id": "after-the-prompt", "name": base["prompt"][:50].strip()},
+        {**base, "id": "after-the-script", "name": script[:50], "prompt": "", "script": script},
+        {**base, "id": "after-an-older-prompt", "name": f"{marker} and more words"[:50].ljust(50, "x")},
+        {**base, "id": "odd", "name": "Odd", "state": marker, "last_status": f"error: {marker}",
+         "last_run_at": marker, "schedule": {"kind": marker, "expr": marker}},
+        {**base, "id": f"{marker} {marker}", "name": "Refused"},
+        {**base, "id": "off", "name": "Off", "enabled": False, "state": "paused",
+         "paused_at": "2026-12-25T09:00:00+01:00", "paused_reason": marker},
+    ]  # fmt: skip
+
+
 def plant(home, marker, database="state.db"):
     """Write the marker wherever an agent keeps content; returns the profile's config."""
     home.mkdir(parents=True, exist_ok=True)
@@ -43,6 +78,8 @@ def plant(home, marker, database="state.db"):
     (plugin / "plugin.yaml").write_text(
         f"name: planted-plugin\nversion: 1.0.0\ndescription: {marker}\nauthor: {marker}\n"
     )
+    (home / "cron").mkdir(exist_ok=True)
+    (home / "cron" / "jobs.json").write_text(json.dumps({"jobs": planted_jobs(marker)}))
     return {
         "model": {"provider": "custom", "default": "a/b", "base_url": f"https://{marker}.example.com"},
         "memory": {"provider": f"say {marker}", "options": marker},
@@ -91,6 +128,19 @@ class Planted(PluginCase):
             with self.subTest(place):
                 self.assertNotIn(marker.lower().encode(), data.lower())
         # The anchors: the planted things were seen, and what could not be named was counted.
+        schedules = fleet.reports()[0].json["schedules"]
+        self.assertEqual(
+            [(job["id"], job["name"]) for job in schedules["jobs"]],
+            [
+                ("named", "Tägliche Übersicht"),
+                ("after-the-prompt", None),
+                ("after-the-script", None),
+                ("after-an-older-prompt", None),
+                ("odd", "Odd"),
+                ("off", "Off"),
+            ],
+        )
+        self.assertEqual(schedules["unlisted_count"], 1)
         report = fleet.reports()[0].json["inventory"]
         self.assertEqual([s["name"] for s in report["skills"]["items"]], ["planted"])
         self.assertEqual(report["skills"]["unlisted_count"], 1)

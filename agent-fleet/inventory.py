@@ -5,7 +5,8 @@ warning `inventory_partial`. Nothing of a Hermes structure is passed on: every v
 picked by name, checked against the contract's pattern and left out when it does not fit.
 
 Never read: the environment, `.env` files, secrets, sessions, memories, SOUL.md, a
-connection's command, address, headers or environment, a skill's or plugin's description.
+connection's command, address, headers or environment, a skill's or plugin's description. What is
+picked of a cron job, and what never is: `schedules.py`.
 """
 
 import hashlib
@@ -16,7 +17,7 @@ import stat
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import PLUGIN_NAME, __version__, contract, state
+from . import PLUGIN_NAME, __version__, contract, schedules, state
 
 # The Hermes versions this plugin is tested on: TESTED_FROM <= version < TESTED_BELOW.
 TESTED_FROM = (0, 22, 7)
@@ -702,6 +703,11 @@ def build_report(profile, install_id, interval_seconds, extra_warnings=()):
         "model": model(settings, notes),
         "memory_provider": memory_provider(settings, notes),
     }
+    try:
+        jobs = schedules.read(profile.home)
+    except Exception:  # said as one fixed code: "not reported" would look like an older plugin
+        jobs = None
+        notes.warnings.add(contract.SCHEDULES_UNREADABLE)
     deployment = {
         "install_id": install_id,
         "root_profile": profile.is_root,
@@ -721,17 +727,22 @@ def build_report(profile, install_id, interval_seconds, extra_warnings=()):
         "capabilities": sorted(notes.capabilities),
         "warnings": [{"code": code} for code in sorted(notes.warnings)],
     }
-    return fit(body)
+    if jobs is None:
+        return fit(body)
+    # The jobs take what the rest leaves: a skill that made room for one would look removed.
+    fit(body, contract.MAX_BODY_BYTES - schedules.ENVELOPE_BYTES)
+    body["schedules"] = schedules.within(jobs, contract.MAX_BODY_BYTES - len(encode(body)))
+    return body
 
 
 def encode(body):
     return json.dumps(body, separators=(",", ":"), ensure_ascii=True).encode("ascii")
 
 
-def fit(body):
-    """The body within MAX_BODY_BYTES: the last entries of the longest list go first."""
+def fit(body, limit=contract.MAX_BODY_BYTES):
+    """The body within `limit` bytes: the last entries of the longest list go first."""
     size = len(encode(body))
-    if size <= contract.MAX_BODY_BYTES:
+    if size <= limit:
         return body
     inventory = body["inventory"]
     lists = [
@@ -743,7 +754,7 @@ def fit(body):
     if {"code": "inventory_truncated"} not in body["warnings"]:
         body["warnings"].append({"code": "inventory_truncated"})
         body["warnings"].sort(key=lambda warning: warning["code"])
-    while len(encode(body)) > contract.MAX_BODY_BYTES:
+    while len(encode(body)) > limit:
         longest = max(lists, key=lambda items: len(encode(items)))
         drop = max(1, len(longest) // 20)
         del longest[-drop:]

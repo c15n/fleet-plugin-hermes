@@ -33,7 +33,7 @@ NOT_OFFERED = {}
 HERMES_ATTRIBUTES = {"hermes_cli": {"__version__"}}
 PLUGIN_FILES = {
     "__init__.py", "contract.py", "enrol.py", "host.py", "inventory.py", "lease.py",
-    "mirror.py", "plugin.yaml", "reporter.py", "siblings.py", "state.py", "transport.py",
+    "mirror.py", "plugin.yaml", "reporter.py", "schedules.py", "siblings.py", "state.py", "transport.py",
     "updater.py",
 }
 # The one module that may start a process: Hermes' installer, from the one-shot command
@@ -42,7 +42,7 @@ PLUGIN_FILES = {
 PROCESS_MODULE = "siblings.py"
 REPORTER_PATH = (
     "__init__.py", "contract.py", "host.py", "inventory.py", "lease.py", "reporter.py",
-    "state.py", "transport.py",
+    "schedules.py", "state.py", "transport.py",
 )
 # One update from start to end (ADR-0060). Only the reporter imports it, and only its `_update`
 # uses it, with what `update_offer` read from a 200 (`ways_to_the_updater`).

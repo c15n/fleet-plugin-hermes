@@ -1,7 +1,7 @@
 name: agent-fleet
-version: 0.4.1
+version: 0.5.0
 kind: standalone
-description: Reports what this agent is and has (versions, skills, plugins, connections) to your own Fleet. Never chat content, secrets or environment values.
+description: Reports what this agent is and has (versions, skills, plugins, connections, cron jobs) to your own Fleet. Never chat content, secrets or environment values.
 author: c15n
 license: MIT
 homepage: https://github.com/c15n/fleet-plugin-hermes

@@ -200,15 +200,17 @@ class Reporter:
 
         A stand-in — its code is not the installed one, or it handed over and came back — waits
         until the lease was free for HEAD_START_SECONDS and holds it for one cycle at a time, so
-        that a reporter Hermes loads later gets it. A holder becomes one when the files were
-        replaced under it and its reports fail or never come to be: the installed version may
-        do better."""
+        that a reporter Hermes loads later gets it. A holder becomes one at its next cycle once
+        the files were replaced under it, also while Fleet accepts its reports: Hermes does not
+        reload every process that loaded the plugin, and one that goes on keeps the installed
+        version from being heard (ADR-0067)."""
         installed = inventory.installed_version(self._profile.home)
         outdated = installed not in (None, __version__)
         if self._lease.held:
-            if not (outdated and (self._memory.get("failures") or self._sent_at is None)):
+            if not outdated:
                 return True
             self._lease.release()
+            self._free_since = None  # the head start counts from here, also the second time
         now = time.monotonic()
         if outdated or self._took_back:
             # Hermes tells such a one nothing any more: disabled or removed meanwhile?

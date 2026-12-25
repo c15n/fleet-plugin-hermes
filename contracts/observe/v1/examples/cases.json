@@ -72,6 +72,51 @@
       "valid": false
     },
     {
+      "file": "report.invalid-schedule-expression.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-schedule-minutes.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-schedule-name-blank.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-schedule-name-direction.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-schedule-name-line-break.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-schedule-name-long.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-schedule-result.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-schedule-state.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-schedule-time.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
       "file": "report.invalid-sent-at.json",
       "kind": "report",
       "valid": false
@@ -128,6 +173,11 @@
     },
     {
       "file": "report.valid-package-version.json",
+      "kind": "report",
+      "valid": true
+    },
+    {
+      "file": "report.valid-schedules.json",
       "kind": "report",
       "valid": true
     },

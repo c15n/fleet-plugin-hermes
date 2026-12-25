@@ -1,7 +1,7 @@
 # agent-fleet: the Fleet plugin for Hermes
 
 Shows a [Hermes](https://github.com/NousResearch/hermes-agent) agent in your own Fleet:
-which version it runs, which skills, plugins and connections it has. The plugin reports;
+which version it runs, which skills, plugins and connections it has, and whether its cron jobs work. The plugin reports;
 it does not control anything. The one thing it can change is itself: it updates to a released
 version your Fleet names, unless you switch that off.
 
@@ -173,9 +173,13 @@ The enrolment survives an update. Run `unenrol` before removing.
 | plugins: name, version, source, on or off | their settings |
 | MCP connections: name, transport, on or off | command, address, headers, environment |
 | model and provider ids, the memory provider's name | keys, addresses, memories |
+| cron jobs: id, name, schedule (expression, minutes or time), on, running, paused or finished, next run, last run, the result as a code | the prompt, the output, an error's text, a script or its path, where a job delivers, why it is paused |
 
-The report has no field for free text. A name that does not look like one (with spaces, say)
-is left out and counted. The plugin never reads the environment, `.env` files, sessions,
+A cron job's name is the one piece of free text: up to 80 characters, without invisible ones. Hermes names
+a job nobody named after the first 50 characters of its prompt, or after its script; the plugin compares
+and leaves such a name out, and so it does with one of 49 or 50 characters, which may be such a cut, and
+with one like a path or an address. What it cannot know: a shorter name made from a prompt or a script
+that was changed later. A job without a prompt has its first skill's name, which the report holds anyway. Every other name that does not look like one (with spaces, say) is left out and counted. The plugin never reads the environment, `.env` files, sessions,
 memories or `SOUL.md`.
 
 Fleet labels everything the plugin sends as *self-reported*: whoever controls the agent
@@ -208,6 +212,7 @@ own, and a new version asks at once.
 - Only a running gateway reports (above).
 - `plugins.isolation: host` is not supported. The plugin says so in its report when it can.
 - No HTTP proxy is used.
+- Cron jobs are as old as the last report, at most `interval_minutes`.
 - Fleet accepts profile names of lower-case letters, digits and single hyphens. A profile
   named `my_agent` cannot enrol; the default profile tells Fleet about it.
 - `--all-profiles` installs only from the public repository or a local path, as the default

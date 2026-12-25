@@ -388,10 +388,12 @@ class Failures(WiringCase):
                 self.assertEqual(self.reported(self.new_reporter()), [code])
 
     def test_old_code_over_new_files_has_not_been_accepted_as_the_new_commit(self):
+        self.hermes.config[str(self.hermes.root)] = {"plugins": {"enabled": ["agent-fleet"]}}
         reporter = self.new_reporter()
         self.reported(reporter)
         self.installed(NEW, version="0.4.1")  # replaced, and Hermes did not reload
         self.remembered("update_unconfirmed")
+        reporter.cycle()  # gives the lease away; it reports again once nobody took it
         self.assertEqual(
             [self.reported(reporter) for _ in range(2)], [["update_unconfirmed"]] * 2
         )
@@ -806,15 +808,35 @@ class WholePath(PluginCase):
                 broken.cycle()
         self.assertFalse(broken._lease.held)
 
-    def test_a_holder_gives_way_once_its_files_are_replaced_and_its_reports_fail(self):
+    def test_a_holder_gives_way_once_its_files_are_replaced(self):
+        """At its next cycle, whether Fleet accepts its reports or not (ADR-0067)."""
+        for status in (200, 400):
+            with self.subTest(status):
+                self.world.write("default", OLD)
+                self.server.status = 200
+                reporter = self.reporter(self.here)
+                reporter.cycle()
+                self.server.status = status
+                self.minutes(reporter, 6)
+                self.assertTrue(reporter._lease.held)  # it is the installed version: it goes on
+                sent = len(self.lines)
+                self.world.write("default", NEW)
+                self.minutes(reporter, 1)
+                self.assertFalse(reporter._lease.held)
+                self.assertEqual(len(self.lines), sent)
+                self._release(reporter)
+
+    def test_a_holder_whose_files_were_replaced_gives_way_also_when_disabled(self):
+        """It reports no more then, but must not keep the lease from the installed version."""
         reporter = self.reporter(self.here)
         reporter.cycle()
+        self.assertTrue(reporter._lease.held)
+        self.hermes.config[str(self.hermes.root)]["plugins"]["disabled"] = ["agent-fleet"]
         self.world.write("default", NEW)
-        self.minutes(reporter, 6)
-        self.assertTrue(reporter._lease.held)  # accepted reports: it goes on
-        self.server.status = 400
-        self.minutes(reporter, 7)
+        sent = len(self.lines)
+        self.minutes(reporter, 20)
         self.assertFalse(reporter._lease.held)
+        self.assertEqual(len(self.lines), sent)
 
     def test_the_installed_version_keeps_the_lease_while_fleet_is_away(self):
         reporter = self.reporter(self.here)
@@ -952,6 +974,107 @@ class WholePath(PluginCase):
         self.assertEqual(len(self.lines), sent)
         self.minutes(old, 5)
         self.assertGreater(len(self.lines), sent)
+
+    # ---- a process Hermes does not reload holds the lease (ADR-0067) -----------------------
+
+    def cycle_as(self, reporter, version, name):
+        """One cycle of a reporter whose process loaded `version`, in its profile's scope."""
+        with self.hermes.scope(name), mock.patch.object(
+            part("reporter"), "__version__", version
+        ), mock.patch.object(part("inventory"), "__version__", version):
+            reporter.cycle()
+
+    def side_by_side(self, name, minutes, *reporters):
+        """The minutes of several processes: `(second of the minute, reporter, version)` each.
+        `{version: the seconds after which it held the lease at the end of its cycle}`."""
+        held = {version: [] for _second, _reporter, version in reporters}
+        began = self.world.clock.now
+        for minute in range(minutes):
+            for second, reporter, version in sorted(reporters, key=lambda entry: entry[0]):
+                self.world.clock.now = began + minute * MINUTE + second
+                self.cycle_as(reporter, version, name)
+                if reporter._lease.held:
+                    held[version].append(minute * MINUTE + second)
+        self.world.clock.now = began + minutes * MINUTE
+        return held
+
+    def test_a_neighbour_whose_lease_an_unreloaded_process_holds_follows_the_update(self):
+        """A dashboard behind a login holds alpha's lease; default leads the update."""
+        alpha = part("state").Profile(self.world.home("alpha"))
+        self.hermes.config[str(alpha.home)] = {"plugins": {"enabled": ["agent-fleet"]}}
+        # When in its minute each one looks. The new version's first look comes 30 s after Hermes
+        # loaded it.
+        for old_at, new_at in ((0, 30), (29, 30), (31, 30), (59, 30), (20, 59)):
+            with self.subTest(old=old_at, new=new_at):
+                self.world.clock.now += 24 * 60 * MINUTE
+                for name in ("default", "alpha"):
+                    self.world.write(name, OLD)
+                self.server.body = {"deployment_id": DEPLOYMENT}
+                dashboard = self.reporter(alpha)
+                self.cycle_as(dashboard, "0.4.0", "alpha")
+                self.assertTrue(dashboard._lease.held)
+                self.server.body = OFFER
+                leader = self.reporter(self.here)
+                real = leader.hand_over
+                leader.hand_over = lambda real=real: (real(), self.starts("0.4.1"))
+                leader.cycle()
+                self.assertEqual(self.world.memory()["code"], "updated")
+                self.assertEqual(self.world.commit("alpha"), NEW)
+                self.assertTrue(dashboard._lease.held)  # nobody told it
+                self.server.body = {"deployment_id": DEPLOYMENT}
+                sent = len(self.lines)
+                gateway = self.reporter(alpha)
+                held = self.side_by_side(
+                    "alpha", 20, (old_at, dashboard, "0.4.0"), (new_at, gateway, "0.4.1")
+                )
+                self.assertEqual(held["0.4.0"], [])
+                self.assertLessEqual(held["0.4.1"][0], 2 * MINUTE)
+                self.assertEqual(len(held["0.4.1"]), 20 - held["0.4.1"][0] // MINUTE)  # and keeps it
+                self.assertEqual({version for version, _codes in self.lines[sent:]}, {"0.4.1"})
+                for reporter in (dashboard, gateway, leader, self.next):
+                    self._release(reporter)
+
+    def test_a_holder_that_gave_way_reports_again_when_nobody_took_the_lease(self):
+        reporter = self.reporter(self.here)
+        self.minutes(reporter, 7)
+        self.assertTrue(reporter._lease.held)
+        self.world.write("default", NEW)
+        sent = len(self.lines)
+        self.minutes(reporter, 5)  # it gives way in the first of them
+        self.assertEqual(len(self.lines), sent)
+        self.assertFalse(reporter._lease.held)
+        self.minutes(reporter, 1)
+        self.assertEqual(self.lines[sent:], [("0.4.0", [])])
+        self.minutes(reporter, 10)
+        self.assertEqual(self.lines[sent:], [("0.4.0", [])] * 3)  # as often as ever
+        self.assertFalse(reporter._lease.held)  # and free between its cycles
+
+    def test_when_a_version_is_put_back_the_matching_code_takes_over_again(self):
+        old, new = self.reporter(self.here), self.reporter(self.here)
+        both = ((0, old, "0.4.0"), (30, new, "0.4.1"))
+        self.cycle_as(old, "0.4.0", "default")
+        for commit, version, other in ((NEW, "0.4.1", "0.4.0"), (OLD, "0.4.0", "0.4.1")) * 2:
+            self.world.write("default", commit)
+            sent = len(self.lines)
+            held = self.side_by_side("default", 12, *both)
+            self.assertEqual(held[other], [])
+            self.assertLessEqual(held[version][0], 2 * MINUTE)
+            self.assertEqual({v for v, _codes in self.lines[sent:]}, {version})
+
+    def test_the_head_start_counts_anew_each_time_a_holder_gives_way(self):
+        """Once a stand-in, then the installed version again, then replaced once more."""
+        reporter = self.reporter(self.here)
+        self.world.write("default", NEW)
+        self.minutes(reporter, 10)
+        self.world.write("default", OLD)
+        self.minutes(reporter, 10)
+        self.assertTrue(reporter._lease.held)
+        self.world.write("default", NEW)
+        sent = len(self.lines)
+        self.minutes(reporter, 5)
+        self.assertEqual(len(self.lines), sent)
+        self.minutes(reporter, 1)
+        self.assertEqual(len(self.lines), sent + 1)
 
 
 if __name__ == "__main__":

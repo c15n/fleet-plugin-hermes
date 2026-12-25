@@ -2,7 +2,8 @@
 
 Fleet's schema is the source (`contracts/observe/openapi.json`); this is the plugin's own
 check of it, held to Fleet's by the shared examples. Everything the plugin sends passes
-`check_report` first: there is no field for free text, so nothing unforeseen can leave.
+`check_report` first: one field holds free text, a cron job's name (ADR-0071), so nothing
+unforeseen can leave.
 """
 
 import re
@@ -26,6 +27,14 @@ DATETIME = re.compile(
 ENROLMENT_CODE = re.compile(r"fleetenrol_[A-Za-z0-9_-]{43}")
 OBSERVE_TOKEN = re.compile(r"fleetobs_[A-Za-z0-9_-]{43}")
 
+SCHEDULE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+_CRON_FIELD = (
+    r"(?:[0-9*,/?#LW-]|SUN|MON|TUE|WED|THU|FRI|SAT"
+    r"|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)+"
+)
+# Letters only as weekdays, months, `L` and `W`: a sentence is no expression.
+CRON_EXPRESSION = re.compile(rf"{_CRON_FIELD}(?: {_CRON_FIELD}){{4,6}}")
+
 MAX_SKILLS = 300
 MAX_PLUGINS = 100
 MAX_CONNECTIONS = 100
@@ -34,6 +43,8 @@ MAX_COUNT = 100000
 MAX_PROFILES = 1000
 MAX_BUNDLED_NAMES = 500
 MAX_UNOBSERVED = 100
+MAX_SCHEDULES = 100
+MAX_SCHEDULE_NAME = 80
 MAX_BODY_BYTES = 64 * 1024
 
 DETECTED_BY = ("user_agent", "package_version", "image_provenance", "unknown")
@@ -43,6 +54,22 @@ TREES = ("intact", "modified", "unknown")
 TIERS = ("local", "external", "plugin", "hermes", "hub")
 UNOBSERVED_REASONS = ("plugin_missing", "not_enrolled", "name_unsupported")
 TRANSPORTS = ("stdio", "http", "sse", "unknown")
+JOB_STATES = ("scheduled", "running", "paused", "finished", "error")
+
+# The warning instead of the block `schedules`: the job file is there and cannot be read.
+SCHEDULES_UNREADABLE = "schedules_unreadable"
+
+# What a cron job's name may not hold: control characters, invisible ones, those that turn the
+# direction of the text, half a surrogate pair. The same fixed list as Fleet's (`UNSEEN` in
+# `src/contract/observe-v1.ts`), not Unicode's categories, which differ between versions of
+# Python and Node: Fleet refuses a whole report for one of them.
+UNSEEN = (
+    (0x00, 0x1F), (0x7F, 0x9F), (0xAD, 0xAD), (0x34F, 0x34F), (0x61C, 0x61C),
+    (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F), (0x200B, 0x200F),
+    (0x2028, 0x202E), (0x2060, 0x206F), (0x2800, 0x2800), (0x3164, 0x3164),
+    (0xD800, 0xDFFF), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF9, 0xFFFB),
+    (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF),
+)  # fmt: skip
 
 # What a report's `warnings` say about updates (ADR-0060), besides what else they may hold.
 # The setting `auto_update` is off: Fleet need not offer one.
@@ -95,6 +122,10 @@ def matches(pattern, value, limit=None):
     if not isinstance(value, str) or (limit is not None and len(value) > limit):
         return False
     return pattern.fullmatch(value) is not None
+
+
+def unseen(character):
+    return any(low <= ord(character) <= high for low, high in UNSEEN)
 
 
 def _object(value, path):
@@ -192,12 +223,49 @@ def check_report(body):
             _choice(profile, "reason", at, UNOBSERVED_REASONS)
 
     _check_inventory(_object(_field(body, "inventory", "body"), "body.inventory"))
+    if "schedules" in body:
+        schedules = _object(body["schedules"], "body.schedules")
+        _integer(schedules, "unlisted_count", "body.schedules", 0, MAX_COUNT)
+        for item, path in _items(schedules, "jobs", "body.schedules", MAX_SCHEDULES):
+            check_scheduled_job(item, path)
 
     for item, path in _items(body, "capabilities", "body", MAX_CODES):
         if not matches(CODE, item):
             raise ContractError(path, "pattern")
     for item, path in _items(body, "warnings", "body", MAX_CODES):
         _text(_object(item, path), "code", path, CODE)
+
+
+def check_scheduled_job(job, path):
+    """Raise ContractError unless `job` is one of `schedules.jobs` (ADR-0071)."""
+    job = _object(job, path)
+    _text(job, "id", path, SCHEDULE_ID)
+    name = _field(job, "name", path)
+    if name is not None and not (
+        isinstance(name, str)
+        and 1 <= len(name) <= MAX_SCHEDULE_NAME
+        and name.strip()
+        and not any(unseen(character) for character in name)
+    ):
+        raise ContractError(f"{path}.name", "name")
+    if _field(job, "schedule", path) is not None:
+        check_schedule(job["schedule"], f"{path}.schedule")
+    _choice(job, "state", path, JOB_STATES)
+    _text(job, "next_run_at", path, DATETIME, nullable=True)
+    _text(job, "last_run_at", path, DATETIME, nullable=True)
+    _text(job, "last_result", path, CODE, nullable=True)
+
+
+def check_schedule(schedule, path):
+    kind = _field(_object(schedule, path), "kind", path)
+    if kind == "cron":
+        _text(schedule, "expression", path, CRON_EXPRESSION, 128)
+    elif kind == "interval":
+        _integer(schedule, "minutes", path, 1, 5_256_000)
+    elif kind == "once":
+        _text(schedule, "at", path, DATETIME)
+    else:
+        raise ContractError(f"{path}.kind", "enum")
 
 
 def _check_inventory(inventory):
