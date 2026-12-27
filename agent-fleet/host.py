@@ -19,7 +19,7 @@ def start(ctx):
     from hermes_constants import get_hermes_home
 
     profile = state.Profile(get_hermes_home())
-    reporter = Reporter(profile, lambda: settings(ctx), data_dir)
+    reporter = Reporter(profile, lambda: settings(ctx), data_dir, lambda: share_skills(ctx))
     try:
         ctx.register_cli_command(
             PLUGIN_NAME,
@@ -46,6 +46,11 @@ def settings(ctx):
     # Only `true` lets code be replaced: whatever else stands there, somebody meant to stop it.
     auto_update = ctx.get_config("auto_update", True) is True
     return enabled is not False, interval_minutes(minutes), auto_update
+
+
+def share_skills(ctx):
+    """Whether this profile lets Fleet have its skills' files (ADR-0073). Only `true` does."""
+    return ctx.get_config("share_skills", True) is True
 
 
 def data_dir():

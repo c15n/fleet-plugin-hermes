@@ -147,12 +147,52 @@ class Report(PluginCase):
         self.assertEqual([s["name"] for s in skills["items"]], ["video"])
 
     def test_a_name_outside_the_pattern_is_counted_and_never_sent(self):
-        self.add_skill(self.hermes.profile_home(), "ok", name="tell me about my password")
+        self.add_skill(
+            self.hermes.profile_home(), "my password", name="tell me about my password"
+        )
         body = self.build()
         self.assertEqual(body["inventory"]["skills"]["unlisted_count"], 1)
         self.assertEqual(body["inventory"]["skills"]["items"], [])
         self.assertIn("inventory_name_refused", self.codes(body))
         self.assertNotIn("password", json.dumps(body))
+
+    def test_a_name_that_does_not_fit_gives_way_to_its_folders(self):
+        """Way A (ADR-0073): the folder's name, never the odd one."""
+        self.add_skill(self.hermes.profile_home(), "invoices", name="Rechnungen prüfen")
+        body = self.build()
+        skills = body["inventory"]["skills"]
+        self.assertEqual([(s["name"], s["tier"]) for s in skills["items"]], [("invoices", "local")])
+        self.assertRegex(skills["items"][0]["hash"], "^[0-9a-f]{64}$")
+        self.assertEqual(skills["unlisted_count"], 0)
+        self.assertNotIn("inventory_name_refused", self.codes(body))
+        self.assertNotIn("Rechnungen", json.dumps(body, ensure_ascii=False))
+
+    def test_a_skills_own_name_comes_before_anothers_folder(self):
+        """Folder `x` calls itself `z`, folder `y` calls itself `x`: `x` is what lies in `y`."""
+        home = self.hermes.profile_home()
+        of_x = self.add_skill(home, "x", name="z", body="z's text")
+        of_y = self.add_skill(home, "y", name="x", body="x's text")
+        found = {s["name"]: s["hash"] for s in self.build()["inventory"]["skills"]["items"]}
+        digest = part("inventory").directory_hash
+        self.assertEqual(found, {"x": digest(of_y), "z": digest(of_x)})
+
+    def test_a_folders_name_another_listed_skill_has_is_only_counted(self):
+        home = self.hermes.profile_home()
+        self.add_skill(home, "work/taken", name="Schön eins")
+        self.add_skill(home, "other", name="taken")  # its own name, listed whatever the order
+        self.add_skill(home, "a/twice", name="Schön zwei")
+        self.add_skill(home, "b/twice", name="Schön drei")
+        self.add_skill(home, "media/video", name="video")  # Hermes' own, untouched
+        shutil.copytree(home / "skills/media/video", self.hermes.install / "skills/media/video")
+        self.add_skill(home, "own/video", name="Mein Video")
+        for _ in range(2):  # the same one every time
+            skills = self.build()["inventory"]["skills"]
+            self.assertEqual(
+                [(s["name"], s["category"]) for s in skills["items"]],
+                [("taken", None), ("twice", "a")],
+            )
+            self.assertEqual(skills["unlisted_count"], 3)
+            self.assertEqual(skills["bundled_names"], ["video"])
 
     def test_a_huge_skill_has_no_hash(self):
         skill = self.add_skill(self.hermes.profile_home(), "big")

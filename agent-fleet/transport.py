@@ -2,7 +2,9 @@
 
 The address is Fleet's origin only. TLS is always verified against the system's trust
 store; no redirect is followed and no proxy used. Connecting takes at most 5 seconds and
-the whole exchange at most 15, however slowly the other side answers.
+the whole exchange at most 15, however slowly the other side answers; a skill's files may take
+longer (`seconds`), and stop within a second once Hermes unloads the plugin (`stopped`), though not
+while the connection is still being made.
 """
 
 import http.client
@@ -27,6 +29,13 @@ ALLOW_LOOPBACK_HTTP = False
 
 ENROL_PATH = "/observe/v1/enrol"
 REPORT_PATH = "/observe/v1/report"
+SKILL_CONTENTS_PATH = "/observe/v1/skill-contents"
+
+# Sent in pieces of one TLS record each: the time left counts before every piece, not only once.
+PIECE_BYTES = 16 * 1024
+# How long one wait lasts, at most, before `stopped` is asked again.
+LOOK_SECONDS = 1.0
+STOPPED = "stopped"
 
 _HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|[0-9A-Fa-f:.]{2,45}")
 
@@ -41,6 +50,10 @@ class TransportError(Exception):
 
 class TooLarge(Exception):
     """The other side sent more than the limit of its reader."""
+
+
+class Stopped(Exception):
+    """Nobody waits for this exchange any more."""
 
 
 class Answer:
@@ -85,23 +98,48 @@ class Deadline:
         return left
 
 
+class Patience:
+    """How long one wait on a connection may last: the time that is left, in looks of
+    LOOK_SECONDS where the exchange can be stopped."""
+
+    def __init__(self, deadline, stopped=None):
+        self._deadline = deadline
+        self._stopped = stopped
+
+    def ready(self, connection, act):
+        """`act()` once the connection lets it, within the time that is left."""
+        while True:
+            left = self._deadline.remaining()
+            if self._stopped is None:
+                connection.settimeout(left)
+                return act()
+            if self._stopped():
+                raise Stopped
+            connection.settimeout(min(left, LOOK_SECONDS))
+            try:
+                return act()
+            except TimeoutError:
+                continue
+
+
 class BoundedReader(io.RawIOBase):
     """Reads from the socket with the time that is left, not a fresh timeout per read, and
     counts what it gives before http.client reads any of it: a length the answer declares
     never decides how much is read. `mirror.py` reads with it too."""
 
-    def __init__(self, connection, deadline, limit):
+    def __init__(self, connection, deadline, limit, stopped=None):
         super().__init__()
         self._connection = connection
-        self._deadline = deadline
+        self._patience = Patience(deadline, stopped)
         self._left = limit
 
     def readable(self):
         return True
 
     def readinto(self, buffer):
-        self._connection.settimeout(self._deadline.remaining())
-        count = self._connection.recv_into(buffer)
+        count = self._patience.ready(
+            self._connection, lambda: self._connection.recv_into(buffer)
+        )
         self._left -= count
         if self._left < 0:
             raise TooLarge
@@ -129,24 +167,25 @@ def connect(host, port, total):
     raise failure
 
 
-def post(origin, path, body, user_agent, token=None):
-    """POST `body` as JSON. Returns an Answer; raises TransportError without one."""
+def post(origin, path, body, user_agent, token=None, seconds=None, stopped=None):
+    """POST `body` as JSON. Returns an Answer; raises TransportError without one. `seconds`:
+    another limit than TOTAL_SECONDS. `stopped()`: whether to give up now."""
     if normalize_url(origin) != origin:
         raise TransportError("url_invalid")
     parts = urlsplit(origin)
     secure = parts.scheme == "https"
     port = parts.port if parts.port is not None else (443 if secure else 80)
-    deadline = Deadline(TOTAL_SECONDS)
+    deadline = Deadline(TOTAL_SECONDS if seconds is None else seconds)
     connection = None
     try:
         connection = connect(parts.hostname, port, deadline)
         if secure:
-            connection.settimeout(deadline.remaining())
+            connection.settimeout(min(deadline.remaining(), TOTAL_SECONDS))
             context = ssl.create_default_context()
             connection = context.wrap_socket(connection, server_hostname=parts.hostname)
-        connection.settimeout(deadline.remaining())
-        connection.sendall(_request(parts.netloc, path, body, user_agent, token))
-        return _read_answer(connection, deadline)
+        request = _request(parts.netloc, path, body, user_agent, token)
+        _send(connection, request, Patience(deadline, stopped))
+        return _read_answer(connection, deadline, stopped)
     except ssl.SSLCertVerificationError:
         raise TransportError("certificate_untrusted") from None
     except ssl.SSLError as error:
@@ -158,6 +197,8 @@ def post(origin, path, body, user_agent, token=None):
         raise TransportError("timeout") from None
     except TooLarge:
         raise TransportError("answer_too_large") from None
+    except Stopped:
+        raise TransportError(STOPPED) from None
     except http.client.HTTPException:
         raise TransportError("answer_invalid") from None
     except (OSError, ValueError):
@@ -184,8 +225,17 @@ def _request(host, path, body, user_agent, token):
     return "\r\n".join(lines).encode("ascii") + b"\r\n\r\n" + body
 
 
-def _read_answer(connection, deadline):
-    reader = BoundedReader(connection, deadline, MAX_ANSWER_BYTES)
+def _send(connection, data, patience):
+    """`sendall`, but the time that is left holds for the whole: over TLS each part of a
+    `sendall` would get all of it anew. A piece that timed out is offered again unchanged."""
+    left = memoryview(data)
+    while left:
+        piece = left[:PIECE_BYTES]
+        left = left[patience.ready(connection, lambda piece=piece: connection.send(piece)) :]
+
+
+def _read_answer(connection, deadline, stopped=None):
+    reader = BoundedReader(connection, deadline, MAX_ANSWER_BYTES, stopped)
     response = http.client.HTTPResponse(reader, method="POST")
     try:
         response.begin()

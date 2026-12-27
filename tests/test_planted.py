@@ -70,7 +70,8 @@ def plant(home, marker, database="state.db"):
         f"---\nname: planted\ndescription: {marker}\ntags: [{marker}]\n---\n{marker}\n"
     )
     (skill / f"{marker}.txt").write_text(marker)
-    refused = home / "skills" / "refused"
+    # Its folder's name does not fit either, or the report would name that (ADR-0073).
+    refused = home / "skills" / f"refused {marker}"
     refused.mkdir(exist_ok=True)
     (refused / "SKILL.md").write_text(f"---\nname: my {marker}\ndescription: x\n---\n")
     plugin = home / "plugins" / "planted-plugin"

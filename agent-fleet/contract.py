@@ -1,11 +1,12 @@
 """The observation contract v1 as the plugin sends it.
 
 Fleet's schema is the source (`contracts/observe/openapi.json`); this is the plugin's own
-check of it, held to Fleet's by the shared examples. Everything the plugin sends passes
-`check_report` first: one field holds free text, a cron job's name (ADR-0071), so nothing
-unforeseen can leave.
+check of it, held to Fleet's by the shared examples. Every report passes `check_report` first:
+one field holds free text, a cron job's name (ADR-0071), so nothing unforeseen can leave. The
+files of a skill Fleet asked for pass `check_skill_content` (ADR-0073).
 """
 
+import base64
 import re
 
 SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
@@ -46,12 +47,25 @@ MAX_UNOBSERVED = 100
 MAX_SCHEDULES = 100
 MAX_SCHEDULE_NAME = 80
 MAX_BODY_BYTES = 64 * 1024
+MAX_SKILLS_WANTED = 5
+MAX_SKILL_FILES = 500
+MAX_SKILL_BYTES = 1024 * 1024  # all files of one skill, before any encoding
+MAX_PATH_BYTES = 512
+MAX_PART_BYTES = 255
 
 DETECTED_BY = ("user_agent", "package_version", "image_provenance", "unknown")
 OWN_SOURCES = ("catalog", "git", "local", "unknown")
 PLUGIN_SOURCES = ("catalog", "git", "local", "bundled", "unknown")
 TREES = ("intact", "modified", "unknown")
 TIERS = ("local", "external", "plugin", "hermes", "hub")
+# Where the skills lie whose files Fleet may ask for: the agent's own, and Hermes' it changed.
+COLLECTED_TIERS = ("local", "hermes")
+# What a report names when this plugin sends the files of a skill Fleet asks for (ADR-0073).
+SKILL_CONTENTS = "skill_contents"
+SKILL_WITHHELD_CODES = (
+    "too_large", "unreadable", "name_unsupported",
+    "secret_private_key", "secret_token", "secret_assignment", "secret_in_url",
+)  # fmt: skip
 UNOBSERVED_REASONS = ("plugin_missing", "not_enrolled", "name_unsupported")
 TRANSPORTS = ("stdio", "http", "sse", "unknown")
 JOB_STATES = ("scheduled", "running", "paused", "finished", "error")
@@ -69,6 +83,16 @@ UNSEEN = (
     (0x2028, 0x202E), (0x2060, 0x206F), (0x2800, 0x2800), (0x3164, 0x3164),
     (0xD800, 0xDFFF), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF9, 0xFFFB),
     (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF),
+)  # fmt: skip
+
+# What no path of a skill's file may hold: Fleet's list (`REFUSED_CHARACTERS` in
+# `src/domain/skill-content.ts`), another one than a name's.
+REFUSED_IN_PATHS = (
+    (0x0000, 0x001F), (0x007F, 0x009F), (0x00AD, 0x00AD), (0x0600, 0x0605), (0x061C, 0x061C),
+    (0x06DD, 0x06DD), (0x070F, 0x070F), (0x0890, 0x0891), (0x08E2, 0x08E2), (0x180E, 0x180E),
+    (0x200B, 0x200F), (0x2028, 0x202E), (0x2060, 0x206F), (0xD800, 0xDFFF), (0xFEFF, 0xFEFF),
+    (0xFFF9, 0xFFFB), (0x110BD, 0x110BD), (0x110CD, 0x110CD), (0x13430, 0x1343F),
+    (0x1BCA0, 0x1BCA3), (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF),
 )  # fmt: skip
 
 # What a report's `warnings` say about updates (ADR-0060), besides what else they may hold.
@@ -126,6 +150,22 @@ def matches(pattern, value, limit=None):
 
 def unseen(character):
     return any(low <= ord(character) <= high for low, high in UNSEEN)
+
+
+def is_skill_path(path):
+    """Whether Fleet takes a file's path: relative, inside the skill, nothing hidden, nothing
+    that reads differently on another system or in a page."""
+    if not isinstance(path, str) or "\\" in path or ":" in path:
+        return False
+    if any(low <= ord(c) <= high for c in path for low, high in REFUSED_IN_PATHS):
+        return False  # half a surrogate pair among them, so that it can be encoded
+    if len(path.encode("utf-8")) > MAX_PATH_BYTES:
+        return False
+    parts = path.split("/")
+    return "__pycache__" not in parts[:-1] and all(
+        part != "" and not part.startswith(".") and len(part.encode("utf-8")) <= MAX_PART_BYTES
+        for part in parts
+    )
 
 
 def _object(value, path):
@@ -234,6 +274,30 @@ def check_report(body):
             raise ContractError(path, "pattern")
     for item, path in _items(body, "warnings", "body", MAX_CODES):
         _text(_object(item, path), "code", path, CODE)
+
+
+def check_skill_content(body):
+    """Raise ContractError unless `body` is one skill's files, or why they are held back."""
+    body = _object(body, "body")
+    _text(body, "hash", "body", SHA256)
+    if "files" not in body:
+        _choice(body, "withheld", "body", SKILL_WITHHELD_CODES)
+        return
+    files = _items(body, "files", "body", MAX_SKILL_FILES)
+    if not files:
+        raise ContractError("body.files", "list")
+    for item, path in files:
+        file = _object(item, path)
+        if not is_skill_path(_field(file, "path", path)):
+            raise ContractError(f"{path}.path", "path")
+        _boolean(file, "executable", path)
+        content = _field(file, "content", path)
+        try:
+            data = base64.b64decode(content, validate=True)
+        except (TypeError, ValueError):
+            raise ContractError(f"{path}.content", "base64") from None
+        if len(data) > MAX_SKILL_BYTES or base64.b64encode(data).decode("ascii") != content:
+            raise ContractError(f"{path}.content", "base64")
 
 
 def check_scheduled_job(job, path):

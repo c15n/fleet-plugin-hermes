@@ -1,5 +1,5 @@
 {
-  "description": "Shared examples of Fleet's answers to a report (ADR-0053, ADR-0060): `answer` is the 200's body, `refusal` the 401's. `valid`: whether Fleet may send it, by src/contract/observe-v1.ts. `plugin`: what a plugin that knows this contract takes from it, sent or not \u2014 whether it takes a deployment's id from this answer, and which `next` it follows. A field it cannot use counts as absent, never as a failure; an answer without `deployment_id` is one of an older Fleet, whose `sleep` still holds. The released plugin 0.3.0 is run against every file (tests/integration/released-plugin/).",
+  "description": "Shared examples of Fleet's answers to a report (ADR-0053, ADR-0060, ADR-0073): `answer` is the 200's body, `refusal` the 401's. `valid`: whether Fleet may send it, by src/contract/observe-v1.ts. `plugin`: what a plugin that knows this contract takes from it, sent or not \u2014 whether it takes a deployment's id from this answer, which `next` it follows, and how many skills it sends (`skills`, absent: none; from plugin 0.6.0 on). A field it cannot use counts as absent, never as a failure; an answer without `deployment_id` is one of an older Fleet, whose `sleep` still holds. The released plugin 0.3.0 is run against every file (tests/integration/released-plugin/).",
   "cases": [
     {
       "file": "answer.invalid-deployment-id.json",
@@ -17,6 +17,36 @@
       "plugin": {
         "deployment_known": false,
         "next": "sleep"
+      }
+    },
+    {
+      "file": "answer.invalid-skills-wanted-hash.json",
+      "kind": "answer",
+      "valid": false,
+      "plugin": {
+        "deployment_known": true,
+        "next": "none",
+        "skills": 0
+      }
+    },
+    {
+      "file": "answer.invalid-skills-wanted-six.json",
+      "kind": "answer",
+      "valid": false,
+      "plugin": {
+        "deployment_known": true,
+        "next": "none",
+        "skills": 0
+      }
+    },
+    {
+      "file": "answer.invalid-skills-wanted-with-sleep.json",
+      "kind": "answer",
+      "valid": false,
+      "plugin": {
+        "deployment_known": true,
+        "next": "sleep",
+        "skills": 0
       }
     },
     {
@@ -80,6 +110,16 @@
       "plugin": {
         "deployment_known": true,
         "next": "none"
+      }
+    },
+    {
+      "file": "answer.valid-skills-wanted.json",
+      "kind": "answer",
+      "valid": true,
+      "plugin": {
+        "deployment_known": true,
+        "next": "none",
+        "skills": 2
       }
     },
     {

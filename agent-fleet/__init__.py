@@ -2,12 +2,13 @@
 
 A guest in the agent's process (ADR-0048): `register` starts one background reporter and
 returns. It never raises into Hermes, never waits for the network and never reads a
-conversation, a secret or an environment variable.
+conversation, an `.env` file or an environment variable. The files of a skill the agent wrote or
+changed leave only when Fleet asks for that skill (ADR-0073).
 """
 
 import logging
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 PLUGIN_NAME = "agent-fleet"
 
 logger = logging.getLogger(__name__)

@@ -1,8 +1,8 @@
 # agent-fleet: the Fleet plugin for Hermes
 
 Shows a [Hermes](https://github.com/NousResearch/hermes-agent) agent in your own Fleet:
-which version it runs, which skills, plugins and connections it has, and whether its cron jobs work. The plugin reports;
-it does not control anything. The one thing it can change is itself: it updates to a released
+which version it runs, which skills, plugins and connections it has, and whether its cron jobs work. When your
+Fleet asks, it also sends the skills the agent wrote or changed (below). The plugin reports; it does not control anything. The one thing it can change is itself: it updates to a released
 version your Fleet names, unless you switch that off.
 
 - **Hermes:** 0.22.7 or newer. Tested on 0.22.7, 0.23.3 and 1.0.6; on a version
@@ -102,6 +102,7 @@ plugins:
         enabled: true # false stops reporting
         interval_minutes: 5 # 1 to 60; a change is reported within about a minute
         auto_update: true # false: this profile's plugin stays at its version
+        share_skills: true # false: no file of a skill leaves this profile
 ```
 
 ## It updates itself
@@ -162,6 +163,32 @@ hermes -p <profile> plugins remove agent-fleet
 
 The enrolment survives an update. Run `unenrol` before removing.
 
+## The skills your agent wrote
+
+From 0.6.0 on, your Fleet can keep a copy of the skills an agent wrote or changed itself. Its operator
+switches that on per space; it is off by default. Fleet then names, in its answer to a report, up to five
+skills of that very report by their hash. The plugin:
+
+1. looks only among the skills it has just reported, and only at the profile's own ones and Hermes' ones the
+   agent changed: none from a hub, a plugin or another directory. A skill that lies inside another one's folder
+   is part of that one and goes with it;
+2. reads the skill's folder once, without hidden files (such as `.env`) and links, and goes on only if what it
+   read makes exactly the hash that was asked for;
+3. looks for passwords and keys in every file and file name. If something looks like one, no file is sent,
+   only the kind of finding. The same for a skill over 1 MiB, one with a file name Fleet does not accept, and
+   one whose `SKILL.md` is a link;
+4. sends the files with their executable flag. Fleet checks hash, names and secrets again.
+
+**The search for secrets is a net, not a proof.** A password in a sentence has no shape it could be known by.
+What a skill says about people and work goes to your Fleet with it.
+
+**To keep every skill in,** set `share_skills: false`; anything but `true` counts as `false`. It holds from the
+next upload on, whatever Fleet asks. What Fleet has already stored is deleted there.
+
+A round takes a minute at most. If Fleet cannot be reached, is busy or fails, the plugin waits 5 to 60 minutes and sends
+the skill when Fleet asks again; reports go on meanwhile. A skill Fleet refuses for good is not sent again until
+the plugin restarts.
+
 ## What leaves the agent
 
 | Sent | Never sent |
@@ -169,7 +196,8 @@ The enrolment survives an update. Run `unenrol` before removing.
 | Hermes' version and what named it, the plugin's version, commit and source | messages, prompts, tool arguments and results |
 | the profile's name, a random id of the installation, the number of profiles | anything else of other profiles |
 | from the default profile only: the names of the installation's profiles that do not report, and why (no plugin, not enrolled, a name Fleet does not accept) | |
-| skills: name, category, a hash of the files (hidden files and links left out), where Hermes' own records say it came from (Hermes, a skills hub); Hermes' own untouched skills by name and number | a skill's text or description |
+| skills: name, category, a hash of the files (hidden files and links left out), where Hermes' own records say it came from (Hermes, a skills hub); Hermes' own untouched skills by name and number. One with a name Fleet does not accept goes under its folder's name | hidden files, links |
+| only when Fleet asks for that skill, and `share_skills` is on: the visible files of a skill the agent wrote or changed, or a fixed word why not | what looks like a secret; skills from a hub, a plugin or another directory |
 | plugins: name, version, source, on or off | their settings |
 | MCP connections: name, transport, on or off | command, address, headers, environment |
 | model and provider ids, the memory provider's name | keys, addresses, memories |
@@ -189,7 +217,7 @@ controls what it says.
 
 The plugin runs inside the gateway and is built so that it cannot get in its way: one
 background thread, no network or disk work on Hermes' threads, at most 15 seconds and 64 KiB
-per request to Fleet (15 seconds and 2 MiB for the mirror), waits of 5 minutes to a day after a
+per request to Fleet (15 seconds and 2 MiB for the mirror; a minute for all skills Fleet asked for at once, each under 2 MiB), waits of 5 minutes to a day after a
 failure, and one log line per change of state.
 If Fleet is down, nothing changes for the agent. If the data directory cannot be written, the
 plugin keeps reporting from memory and enrolment refuses before it uses the code.

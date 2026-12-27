@@ -1,0 +1,298 @@
+{
+  "note": "The hash of a skill's files, as the plugin computes it (ADR-0063). `left_out` files are on disk and not in the hash; `count` stands for that many files, {n} counted from 0; `hash` null: too large.",
+  "cases": [
+    {
+      "name": "one file",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "text": "---\nname: x\ndescription: A skill.\n---\nBody.\n"
+        }
+      ],
+      "hash": "1e095749e9c89ae8f0d6cab9f1d6ee6c5371b2bd5137db1896293578bd957e37"
+    },
+    {
+      "name": "files of a directory before its subdirectories",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "text": "---\nname: x\ndescription: A skill.\n---\nBody.\n"
+        },
+        {
+          "path": "a/b.md",
+          "text": "two"
+        },
+        {
+          "path": "z.md",
+          "text": "one"
+        }
+      ],
+      "hash": "e194699a8c592e6eb15123877c248e094131a4d5e518f131cce1d33d5e297a84"
+    },
+    {
+      "name": "the same at every depth",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "text": "---\nname: x\ndescription: A skill.\n---\nBody.\n"
+        },
+        {
+          "path": "d/z",
+          "text": "1"
+        },
+        {
+          "path": "d/a/z",
+          "text": "2"
+        },
+        {
+          "path": "d/a/a/a",
+          "text": "3"
+        },
+        {
+          "path": "e",
+          "text": "4"
+        }
+      ],
+      "hash": "48dcda61734a174cb7e32c59ee075b6c8dbdb1b578663dea9f042c8d1e1010d0"
+    },
+    {
+      "name": "a name that begins like a directory's",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "text": "---\nname: x\ndescription: A skill.\n---\nBody.\n"
+        },
+        {
+          "path": "a/x",
+          "text": "1"
+        },
+        {
+          "path": "a-b/x",
+          "text": "2"
+        },
+        {
+          "path": "a.b",
+          "text": "3"
+        },
+        {
+          "path": "ab/x",
+          "text": "4"
+        }
+      ],
+      "hash": "5b507889a145de7a7aa3035021d127c314472cddfa4dd9c025e68a9cef36bb26"
+    },
+    {
+      "name": "by code point, not by UTF-16 unit",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "text": "---\nname: x\ndescription: A skill.\n---\nBody.\n"
+        },
+        {
+          "path": "\uff5e.md",
+          "text": "bmp"
+        },
+        {
+          "path": "\ud83d\ude00.md",
+          "text": "astral"
+        },
+        {
+          "path": "\uff5e/x",
+          "text": "1"
+        },
+        {
+          "path": "\ud83d\ude00/x",
+          "text": "2"
+        }
+      ],
+      "hash": "40ed1b9101e93c2784e1a90ec45d8a1a1db92ca08e09e9d939b0fbb6d60c039b"
+    },
+    {
+      "name": "upper case, digits, spaces, umlauts",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "text": "---\nname: x\ndescription: A skill.\n---\nBody.\n"
+        },
+        {
+          "path": "B",
+          "text": "1"
+        },
+        {
+          "path": "a",
+          "text": "2"
+        },
+        {
+          "path": "10",
+          "text": "3"
+        },
+        {
+          "path": "9",
+          "text": "4"
+        },
+        {
+          "path": "Notiz \u00fcber K\u00e4se.md",
+          "text": "5"
+        },
+        {
+          "path": "_x",
+          "text": "6"
+        }
+      ],
+      "hash": "d6076232227f7dc7a364c9411e986dc631bf5983ed083096812eb476197510dc"
+    },
+    {
+      "name": "no Unicode normalisation of a content",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "text": "---\nname: x\ndescription: A skill.\n---\nBody.\n"
+        },
+        {
+          "path": "a",
+          "text": "\u00fc"
+        },
+        {
+          "path": "b",
+          "text": "u\u0308"
+        }
+      ],
+      "hash": "8ae3d71e1ba846e8b433958b8537514016b89619a62eb6c6dbbdde3fbe110109"
+    },
+    {
+      "name": "empty and binary contents",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "text": "---\nname: x\ndescription: A skill.\n---\nBody.\n"
+        },
+        {
+          "path": "empty",
+          "text": ""
+        },
+        {
+          "path": "bin",
+          "base64": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/w=="
+        }
+      ],
+      "hash": "7f2c6ec2c5308e950b4695e231c906ff565e868e5e473f4ae7c13c7e4ed0edf8"
+    },
+    {
+      "name": "line endings count",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "text": "---\r\nname: x\r\ndescription: A skill.\r\n---\r\nBody.\r\n"
+        }
+      ],
+      "hash": "e94aeeaefc9a0b9b1b683dcee5c1086d5a553b1ff703682281ff138532da0d71"
+    },
+    {
+      "name": "left out: hidden, compiled",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "text": "---\nname: x\ndescription: A skill.\n---\nBody.\n"
+        },
+        {
+          "path": ".env",
+          "text": "KEY=1\n",
+          "left_out": true
+        },
+        {
+          "path": ".git/config",
+          "text": "x",
+          "left_out": true
+        },
+        {
+          "path": "a/.hidden/b",
+          "text": "x",
+          "left_out": true
+        },
+        {
+          "path": "scripts/__pycache__/run.pyc",
+          "text": "x",
+          "left_out": true
+        },
+        {
+          "path": "scripts/run.py",
+          "text": "print()\n"
+        }
+      ],
+      "hash": "0a5b9aa4b8ddbb13c4c6deb981440eaa876b789e38bae35e499b56fe9e9b8c85"
+    },
+    {
+      "name": "a file may be called __pycache__",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "text": "---\nname: x\ndescription: A skill.\n---\nBody.\n"
+        },
+        {
+          "path": "__pycache__",
+          "text": "x"
+        }
+      ],
+      "hash": "9b438c8c624d8819c809a6748ab799eeaae0803fbf1b5b9e8b76f0af17e0ae58"
+    },
+    {
+      "name": "no file at all",
+      "files": [],
+      "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "500 files",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "text": "---\nname: x\ndescription: A skill.\n---\nBody.\n"
+        },
+        {
+          "path": "f{n}",
+          "text": "x",
+          "count": 499
+        }
+      ],
+      "hash": "98f85bba7d63369548d645de230f6cab96794b39dd79e60f849edcd33c470027"
+    },
+    {
+      "name": "501 files: too many for a hash",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "text": "---\nname: x\ndescription: A skill.\n---\nBody.\n"
+        },
+        {
+          "path": "f{n}",
+          "text": "x",
+          "count": 500
+        }
+      ],
+      "hash": null
+    },
+    {
+      "name": "a line break in a name, two files",
+      "files": [
+        {
+          "path": "a",
+          "text": "X"
+        },
+        {
+          "path": "b",
+          "text": "Y"
+        }
+      ],
+      "hash": "cf83993cda86420ca7eb3b4ceaf793b59a90c3b5e4c0ec12f7718f8d39d01b3a"
+    },
+    {
+      "name": "a line break in a name, one file with the same hash",
+      "files": [
+        {
+          "path": "a\n4b68ab3847feda7d6c62c1fbcbeebfa35eab7351ed5e78f4ddadea5df64b8015\nb",
+          "text": "Y"
+        }
+      ],
+      "hash": "cf83993cda86420ca7eb3b4ceaf793b59a90c3b5e4c0ec12f7718f8d39d01b3a"
+    }
+  ]
+}

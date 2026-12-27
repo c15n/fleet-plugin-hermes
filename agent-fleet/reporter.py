@@ -14,6 +14,9 @@ Fleet's answer may also name a version to run (`update`, ADR-0060). A valid one 
 nothing else, leads to `updater.py`, in `_update`, which runs in this thread and may end it: the
 new version's reporter then goes on. So every module an update needs is imported here at the
 top, before anything can replace the plugin's files.
+
+Or it asks for the files of skills this very report named (`skills_wanted`, ADR-0073): `skills.py`
+sends them, in this thread and after the report.
 """
 
 import logging
@@ -24,7 +27,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import PLUGIN_NAME, __version__, contract, inventory, state, transport, updater
+from . import PLUGIN_NAME, __version__, contract, inventory, skills, state, transport, updater
 from .lease import Lease
 
 logger = logging.getLogger(__name__)
@@ -124,11 +127,14 @@ def _spread(seconds):
 
 
 class Reporter:
-    def __init__(self, profile, settings, data_dir=None):
+    def __init__(self, profile, settings, data_dir=None, share_skills=None):
         self._profile = profile
         self._settings = settings  # () -> (enabled, interval in minutes, auto_update)
         self._data_dir = data_dir or (lambda: profile.data_dir)
+        self._share_skills = share_skills or (lambda: False)
         self._stop = threading.Event()
+        self._skills = skills.Sender(self._may_send_skills, self._stop.is_set, backoff_seconds)
+        self._wanted, self._places = [], {}  # what the last answer asked for, and where it lies
         self._lease = None
         self._enrolment_id = None
         self._memory = {}
@@ -256,6 +262,21 @@ class Reporter:
             self._signature = signature  # this report is done, whatever an update does
             if offer is not None:
                 self._update(offer)
+            if offer is None and self._wanted:
+                self._send_skills(directory, enrolment)
+
+    def _may_send_skills(self):
+        """The settings as they are now, asked before every upload."""
+        enabled, _minutes, _auto_update = self._settings()
+        return enabled and self._share_skills()
+
+    def _send_skills(self, directory, enrolment):
+        """What Fleet asked for in the answer to the report just sent. Only a refused token is the
+        report's business too."""
+        hashes, places, self._wanted, self._places = self._wanted, self._places, [], {}
+        answer = self._skills.send(enrolment, hashes, places, USER_AGENT)
+        if answer is not None:
+            self._token_refused(directory, answer)
 
     def _update(self, offer):
         """The one way to `updater.py` (ADR-0060): Fleet accepted the report just sent and its
@@ -335,6 +356,7 @@ class Reporter:
         if self._enrolment_id == enrolment.enrolment_id:
             return
         self._enrolment_id = enrolment.enrolment_id
+        self._skills.forget()
         self._sent_at = self._signature = self._accepted = self._update_code = None
         kept = state.read_json(directory / state.STATE_FILE) or {}
         memory = {}
@@ -380,7 +402,9 @@ class Reporter:
         extra = self._update_warnings(installed, auto_update)
         if not self.writable or self._lease_in_memory():
             extra.add("state_not_writable")
-        body = inventory.build_report(self._profile, install_id, interval_seconds, extra)
+        self._wanted, self._places = [], {}
+        places = {} if self._share_skills() else None
+        body = inventory.build_report(self._profile, install_id, interval_seconds, extra, places)
         try:
             contract.check_report(body)
         except contract.ContractError as error:
@@ -410,23 +434,31 @@ class Reporter:
                 self._remember(directory, "reported")
             else:
                 self._wait(directory, "sleeping", seconds, failures=0)
+            if places:
+                self._wanted = skills.wanted(answer.body)
+                self._places = skills.offered(body, places)
             offer = update_offer(answer.body)
             if offer is None:
                 self._update_code = None  # it was sent, and nobody asks for that update now
             return offer
         if answer.status == 200:
             self._failed(directory, "answer_invalid")
-        elif answer.status == 401 and says_stop(answer.body):
-            self._memory = {"stopped": "revoked"}
-            self._unshare(directory)
-            self._remember(directory, "revoked", problem=True)
         elif answer.status == 401:
-            # Unknown to Fleet now; after a rollback or a restore it may be valid again.
-            failures = min(self._memory.get("failures", 0) + 1, 1000)
-            self._wait(directory, "unauthorized", DAY_SECONDS, failures, problem=True)
+            self._token_refused(directory, answer)
         else:
             self._failed(directory, refusal(answer), answer.retry_after)
         return None
+
+    def _token_refused(self, directory, answer):
+        """A 401, to a report or to a skill's files."""
+        if says_stop(answer.body):
+            self._memory = {"stopped": "revoked"}
+            self._unshare(directory)
+            self._remember(directory, "revoked", problem=True)
+            return
+        # Unknown to Fleet now; after a rollback or a restore it may be valid again.
+        failures = min(self._memory.get("failures", 0) + 1, 1000)
+        self._wait(directory, "unauthorized", DAY_SECONDS, failures, problem=True)
 
     def _update_warnings(self, installed, auto_update):
         """What a report says about updates of this plugin (ADR-0060): that they are off here,

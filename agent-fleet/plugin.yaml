@@ -1,7 +1,7 @@
 name: agent-fleet
-version: 0.5.0
+version: 0.6.0
 kind: standalone
-description: Reports what this agent is and has (versions, skills, plugins, connections, cron jobs) to your own Fleet. Never chat content, secrets or environment values.
+description: Reports what this agent is and has (versions, skills, plugins, connections, cron jobs) to your own Fleet, and sends it the skills the agent wrote or changed when it asks. Never chat content or environment values.
 author: c15n
 license: MIT
 homepage: https://github.com/c15n/fleet-plugin-hermes
@@ -19,3 +19,7 @@ config_schema:
     type: bool
     default: true
     description: Set to false to keep Fleet from updating this plugin, and only this plugin, to a released version.
+  share_skills:
+    type: bool
+    default: true
+    description: Set to false and no file of a skill leaves this profile, even when Fleet asks for it.

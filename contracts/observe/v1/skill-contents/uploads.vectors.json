@@ -1,0 +1,166 @@
+{
+  "note": "Bodies of POST /observe/v1/skill-contents (ADR-0073). `valid`: whether src/contract/observe-v1.ts takes them; the rules for paths, the hash and secrets have vectors of their own beside this file.",
+  "cases": [
+    {
+      "name": "a skill with a script",
+      "valid": true,
+      "body": {
+        "hash": "d8a2ebf972f53bbdac3b980dd479bb20ec07c58ee0be05227eb4e4256a9ec802",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "executable": false,
+            "content": "LS0tCm5hbWU6IGludm9pY2VzCmRlc2NyaXB0aW9uOiBSZWFkcyBpbnZvaWNlcwotLS0KSGVsbG8K"
+          },
+          {
+            "path": "scripts/run.sh",
+            "executable": true,
+            "content": "ZWNobyBoaQo="
+          }
+        ]
+      }
+    },
+    {
+      "name": "an empty file, a later field",
+      "valid": true,
+      "body": {
+        "hash": "d8a2ebf972f53bbdac3b980dd479bb20ec07c58ee0be05227eb4e4256a9ec802",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "executable": false,
+            "content": "LS0tCm5hbWU6IGludm9pY2VzCmRlc2NyaXB0aW9uOiBSZWFkcyBpbnZvaWNlcwotLS0KSGVsbG8K"
+          },
+          {
+            "path": "scripts/run.sh",
+            "executable": true,
+            "content": "",
+            "mode": 493
+          }
+        ],
+        "later": 1
+      }
+    },
+    {
+      "name": "held back",
+      "valid": true,
+      "body": {
+        "hash": "d8a2ebf972f53bbdac3b980dd479bb20ec07c58ee0be05227eb4e4256a9ec802",
+        "withheld": "secret_token"
+      }
+    },
+    {
+      "name": "held back: too large",
+      "valid": true,
+      "body": {
+        "hash": "d8a2ebf972f53bbdac3b980dd479bb20ec07c58ee0be05227eb4e4256a9ec802",
+        "withheld": "too_large"
+      }
+    },
+    {
+      "name": "held back for a reason of its own",
+      "valid": false,
+      "body": {
+        "hash": "d8a2ebf972f53bbdac3b980dd479bb20ec07c58ee0be05227eb4e4256a9ec802",
+        "withheld": "the password is in it"
+      }
+    },
+    {
+      "name": "neither files nor a reason",
+      "valid": false,
+      "body": {
+        "hash": "d8a2ebf972f53bbdac3b980dd479bb20ec07c58ee0be05227eb4e4256a9ec802"
+      }
+    },
+    {
+      "name": "no file",
+      "valid": false,
+      "body": {
+        "hash": "d8a2ebf972f53bbdac3b980dd479bb20ec07c58ee0be05227eb4e4256a9ec802",
+        "files": []
+      }
+    },
+    {
+      "name": "no hash",
+      "valid": false,
+      "body": {
+        "files": [
+          {
+            "path": "SKILL.md",
+            "executable": false,
+            "content": "LS0tCm5hbWU6IGludm9pY2VzCmRlc2NyaXB0aW9uOiBSZWFkcyBpbnZvaWNlcwotLS0KSGVsbG8K"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a hash in upper case",
+      "valid": false,
+      "body": {
+        "hash": "D8A2EBF972F53BBDAC3B980DD479BB20EC07C58EE0BE05227EB4E4256A9EC802",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "executable": false,
+            "content": "LS0tCm5hbWU6IGludm9pY2VzCmRlc2NyaXB0aW9uOiBSZWFkcyBpbnZvaWNlcwotLS0KSGVsbG8K"
+          }
+        ]
+      }
+    },
+    {
+      "name": "without the executable flag",
+      "valid": false,
+      "body": {
+        "hash": "d8a2ebf972f53bbdac3b980dd479bb20ec07c58ee0be05227eb4e4256a9ec802",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "content": "LS0tCm5hbWU6IGludm9pY2VzCmRlc2NyaXB0aW9uOiBSZWFkcyBpbnZvaWNlcwotLS0KSGVsbG8K"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a content that is no base64",
+      "valid": false,
+      "body": {
+        "hash": "d8a2ebf972f53bbdac3b980dd479bb20ec07c58ee0be05227eb4e4256a9ec802",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "executable": false,
+            "content": "Hello, world"
+          }
+        ]
+      }
+    },
+    {
+      "name": "base64 without its padding",
+      "valid": false,
+      "body": {
+        "hash": "d8a2ebf972f53bbdac3b980dd479bb20ec07c58ee0be05227eb4e4256a9ec802",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "executable": false,
+            "content": "eA"
+          }
+        ]
+      }
+    },
+    {
+      "name": "base64 of the other alphabet",
+      "valid": false,
+      "body": {
+        "hash": "d8a2ebf972f53bbdac3b980dd479bb20ec07c58ee0be05227eb4e4256a9ec802",
+        "files": [
+          {
+            "path": "SKILL.md",
+            "executable": false,
+            "content": "_-8="
+          }
+        ]
+      }
+    }
+  ]
+}

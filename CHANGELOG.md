@@ -3,6 +3,20 @@
 Releases of the plugin, published with it. Versions follow semver; the observation contract
 it speaks has its own version (`observation: 1`).
 
+## 0.6.0 (2026-12-26)
+
+- **Sends the files of a skill when Fleet asks for it.** Until now no text of a skill ever left the agent.
+  Fleet asks only in a space whose operator switched collecting on, only for skills the agent wrote or
+  changed, by the hash the report just named, at most five at a time. The plugin reads the skill's folder
+  once and sends it only if it makes exactly that hash.
+- Never sent: hidden files, links, anything outside the skill's own folder, skills from a hub, a plugin or
+  another directory. What looks like a password or a key is held back; only its kind is sent.
+- New setting `share_skills`, on by default. Anything but `true` keeps every file of this profile's skills in.
+- A skill whose name the report cannot carry (with spaces or umlauts, say) is reported under its folder's
+  name. If that does not fit either, or another listed skill has it, it is only counted, as before.
+- A request's time limit now also holds while a long body is sent.
+- Needs a Fleet that collects skills to have an effect; an older one never asks.
+
 ## 0.5.0 (2026-12-25)
 
 - Reports the profile's cron jobs: for each its id, name, schedule, state (on, running, paused, finished or

@@ -6,7 +6,8 @@ picked by name, checked against the contract's pattern and left out when it does
 
 Never read: the environment, `.env` files, secrets, sessions, memories, SOUL.md, a
 connection's command, address, headers or environment, a skill's or plugin's description. What is
-picked of a cron job, and what never is: `schedules.py`.
+picked of a cron job, and what never is: `schedules.py`. A skill's files are read for their hash;
+when they leave: `skills.py`.
 """
 
 import hashlib
@@ -205,10 +206,14 @@ def _head(path, size):
         return ""
 
 
-def directory_hash(directory):
-    """SHA-256 over the directory's files (path and content); None when it is too large.
-    Hidden files and links are left out: a skill may keep a `.env`, or point at one."""
-    digest = hashlib.sha256()
+class SkillTooLarge(Exception):
+    """More files or bytes than a hash is made of."""
+
+
+def visible_files(directory):
+    """`(path, bytes, executable)` of each file of a skill, in the order of its hash. Hidden files
+    and links are left out: a skill may keep a `.env`, or point at one. What makes the hash and
+    what leaves (`skills.py`) both come from here."""
     files = size = 0
     for parent, children, names in os.walk(directory):
         children[:] = sorted(c for c in children if not c.startswith(".") and c != "__pycache__")
@@ -217,17 +222,31 @@ def directory_hash(directory):
             file = _open_file(path, follow=False)
             if file is None:
                 continue
-            try:
-                with file:
-                    files += 1
-                    size += os.fstat(file.fileno()).st_size
-                    if files > MAX_HASHED_FILES or size > MAX_HASHED_BYTES:
-                        return None
-                    content = hashlib.sha256(file.read(MAX_HASHED_BYTES + 1)).hexdigest()
-            except OSError:
-                return None
+            with file:
+                files += 1
+                found = os.fstat(file.fileno())
+                size += found.st_size
+                if files > MAX_HASHED_FILES or size > MAX_HASHED_BYTES:
+                    raise SkillTooLarge
+                data = file.read(MAX_HASHED_BYTES + 1)
             relative = os.path.relpath(path, directory).replace(os.sep, "/")
-            digest.update(f"{relative}\n{content}\n".encode("utf-8", "surrogateescape"))
+            yield relative, data, bool(found.st_mode & stat.S_IXUSR)
+
+
+def add_file(digest, path, data):
+    content = hashlib.sha256(data).hexdigest()
+    digest.update(f"{path}\n{content}\n".encode("utf-8", "surrogateescape"))
+
+
+def directory_hash(directory):
+    """SHA-256 over the directory's visible files (path and content); None when it is too large
+    or cannot be read."""
+    digest = hashlib.sha256()
+    try:
+        for path, data, _executable in visible_files(directory):
+            add_file(digest, path, data)
+    except (OSError, SkillTooLarge):
+        return None
     return digest.hexdigest()
 
 
@@ -267,8 +286,10 @@ def _records(local):
 
 
 def _locate_skills(roots, local, home):
-    """Where each listed skill lies, by category and name; the first root wins, as in Hermes."""
-    found = {}
+    """Where each listed skill lies, by category and name; the first root wins, as in Hermes. The
+    name a skill gives itself comes before every folder's: that is the one Hermes lists, and
+    another skill's folder may be called the same."""
+    found, folders = {}, []
     for root in roots:
         if root == local:
             tier = "local"
@@ -278,12 +299,25 @@ def _locate_skills(roots, local, home):
             relative = directory.relative_to(root)
             category = relative.parts[0] if len(relative.parts) >= 2 else None
             located = _Located(directory, relative, tier)
-            for name in {_declared_name(directory), directory.name, relative.as_posix()}:
-                found.setdefault((category, name), located)
+            found.setdefault((category, _declared_name(directory)), located)
+            folders += (((category, name), located) for name in (directory.name, relative.as_posix()))
+    for key, located in folders:  # where Hermes read no name, or this module another one
+        found.setdefault(key, located)
     return found
 
 
-def skills(home, notes):
+def _reported_name(name, place, taken):
+    """The skill's name; where the report cannot carry it, its folder's, unless another listed
+    skill has that (ADR-0073); else None, and the skill is only counted."""
+    if contract.matches(contract.NAME, name):
+        return name
+    folder = place.directory.name if place is not None and place.relative.parts else None
+    return folder if contract.matches(contract.NAME, folder) and folder not in taken else None
+
+
+def skills(home, notes, places=None):
+    """The block `skills`. `places` gains, by hash, where each skill lies whose files Fleet may
+    ask for."""
     from tools.skills_tool import find_all_skills
 
     roots, local = _skill_roots()
@@ -297,7 +331,7 @@ def skills(home, notes):
         hermes_named, hub_named = _records(local)
     except Exception:
         hermes_named, hub_named = set(), set()
-    items, bundled_count, bundled_names, unlisted = [], 0, set(), 0
+    rows, items, bundled_count, bundled_names, unlisted = [], [], 0, set(), 0
     for row in find_all_skills():
         name, category = row.get("name"), row.get("category")
         place = located.get((category, name))
@@ -311,16 +345,26 @@ def skills(home, notes):
                     if contract.matches(contract.NAME, name):
                         bundled_names.add(name)
                     continue
-        if notes.fitting(contract.NAME, name) is None:
+        rows.append((name, category, place, digest))
+    taken = bundled_names | {row[0] for row in rows if contract.matches(contract.NAME, row[0])}
+    # In the order of their folders, so that of two with one folder's name always the same is listed.
+    rows.sort(key=lambda row: row[2].relative.as_posix() if row[2] is not None else "")
+    for declared, category, place, digest in rows:
+        name = _reported_name(declared, place, taken)
+        if name is None:
+            notes.fitting(contract.NAME, declared)  # for its warning
             unlisted += 1
             continue
+        taken.add(name)
         tier = place.tier if place is not None else "local"
         if tier == "local":
             folder = place.directory.name if place is not None else None
-            if name in hermes_named or folder in hermes_named:
+            if {name, declared, folder} & hermes_named:
                 tier = "hermes"
-            elif name in hub_named or folder in hub_named:
+            elif {name, declared, folder} & hub_named:
                 tier = "hub"
+        if places is not None and digest is not None and tier in contract.COLLECTED_TIERS:
+            places.setdefault(digest, place)
         items.append(
             {
                 "name": name,
@@ -677,8 +721,9 @@ def unobserved(root):
 # ---- the report ----------------------------------------------------------------------------
 
 
-def build_report(profile, install_id, interval_seconds, extra_warnings=()):
-    """The report `observation: 1`, at most MAX_BODY_BYTES as JSON."""
+def build_report(profile, install_id, interval_seconds, extra_warnings=(), places=None):
+    """The report `observation: 1`, at most MAX_BODY_BYTES as JSON. `places` (a dict) says that
+    this profile shares its skills, and gains where they lie (`skills`)."""
     notes = Notes()
     notes.warnings.update(extra_warnings)
     found = framework()
@@ -688,6 +733,8 @@ def build_report(profile, install_id, interval_seconds, extra_warnings=()):
     if warning is not None:
         notes.warnings.add(warning)
     settings = notes.read("config", config, {})
+    if places is not None:
+        notes.capabilities.add(contract.SKILL_CONTENTS)
     if _section(settings, "plugins").get("isolation") == "host":
         notes.warnings.add("isolation_host_unsupported")
     own = own_plugin(profile.home)
@@ -695,7 +742,7 @@ def build_report(profile, install_id, interval_seconds, extra_warnings=()):
         notes.warnings.add("plugin_tree_modified")
     no_skills = {"bundled_count": 0, "unlisted_count": 0, "items": []}
     inventory = {
-        "skills": notes.read("skills_catalog", lambda: skills(profile.home, notes), no_skills),
+        "skills": notes.read("skills_catalog", lambda: skills(profile.home, notes, places), no_skills),
         "plugins": notes.read("plugins", lambda: plugins(profile.home, settings, notes), []),
         "connections": notes.read(
             "mcp_config", lambda: connections(settings, notes, found["version"]), []
