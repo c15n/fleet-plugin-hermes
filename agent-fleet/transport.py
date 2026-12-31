@@ -2,8 +2,8 @@
 
 The address is Fleet's origin only. TLS is always verified against the system's trust
 store; no redirect is followed and no proxy used. Connecting takes at most 5 seconds and
-the whole exchange at most 15, however slowly the other side answers; a skill's files may take
-longer (`seconds`), and stop within a second once Hermes unloads the plugin (`stopped`), though not
+the whole exchange at most 15, however slowly the other side answers; what Fleet asked for may take
+longer (`seconds`), and stops within a second once Hermes unloads the plugin (`stopped`), though not
 while the connection is still being made.
 """
 
@@ -30,6 +30,7 @@ ALLOW_LOOPBACK_HTTP = False
 ENROL_PATH = "/observe/v1/enrol"
 REPORT_PATH = "/observe/v1/report"
 SKILL_CONTENTS_PATH = "/observe/v1/skill-contents"
+JOB_CONTENTS_PATH = "/observe/v1/job-contents"
 
 # Sent in pieces of one TLS record each: the time left counts before every piece, not only once.
 PIECE_BYTES = 16 * 1024

@@ -108,7 +108,7 @@ class Planted(PluginCase):
         planted = {p for p in self.directory.rglob("*") if p.is_file()} - before
         out = io.StringIO()
         with self.hermes.scope(), mock.patch.dict(os.environ, {"PLANTED": marker}):
-            reporter = self.reporter(profile)
+            reporter = self.reporter(profile, share_jobs=True)
             for status in (200, 500):
                 fleet.status = status
                 fleet.body = {"error": marker, marker: marker}
@@ -142,6 +142,12 @@ class Planted(PluginCase):
             ],
         )
         self.assertEqual(schedules["unlisted_count"], 1)
+        # What recurring jobs do is named by its hash alone, and stays in memory (ADR-0074).
+        recurring = [job["id"] for job in schedules["jobs"] if "definition" in job]
+        self.assertEqual(
+            recurring, ["named", "after-the-prompt", "after-the-script", "after-an-older-prompt", "off"]
+        )
+        self.assertIn(marker, repr(reporter._jobs.texts))
         report = fleet.reports()[0].json["inventory"]
         self.assertEqual([s["name"] for s in report["skills"]["items"]], ["planted"])
         self.assertEqual(report["skills"]["unlisted_count"], 1)

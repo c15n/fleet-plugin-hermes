@@ -3,11 +3,15 @@
 Fleet's schema is the source (`contracts/observe/openapi.json`); this is the plugin's own
 check of it, held to Fleet's by the shared examples. Every report passes `check_report` first:
 one field holds free text, a cron job's name (ADR-0071), so nothing unforeseen can leave. The
-files of a skill Fleet asked for pass `check_skill_content` (ADR-0073).
+files of a skill Fleet asked for pass `check_skill_content` (ADR-0073). Of what a cron job does and
+why it failed the report holds hashes only; the texts pass `check_job_content` (ADR-0074).
 """
 
 import base64
+import hashlib
+import json
 import re
+from datetime import datetime
 
 SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
@@ -46,8 +50,16 @@ MAX_BUNDLED_NAMES = 500
 MAX_UNOBSERVED = 100
 MAX_SCHEDULES = 100
 MAX_SCHEDULE_NAME = 80
+JOB_EVENT_KINDS = ("run_failed", "delivery_failed", "paused")
+MAX_JOB_EVENTS = len(JOB_EVENT_KINDS)  # the last one of each
+# In UTC with exactly six decimals: an event's hash is over these very characters.
+JOB_EVENT_TIME = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z"
+)
+MAX_FAILURES_IN_A_ROW = 1_000_000
 MAX_BODY_BYTES = 64 * 1024
 MAX_SKILLS_WANTED = 5
+MAX_JOBS_WANTED = 10
 MAX_SKILL_FILES = 500
 MAX_SKILL_BYTES = 1024 * 1024  # all files of one skill, before any encoding
 MAX_PATH_BYTES = 512
@@ -62,6 +74,8 @@ TIERS = ("local", "external", "plugin", "hermes", "hub")
 COLLECTED_TIERS = ("local", "hermes")
 # What a report names when this plugin sends the files of a skill Fleet asks for (ADR-0073).
 SKILL_CONTENTS = "skill_contents"
+# … and when it sends what a cron job does and why it failed (ADR-0074).
+JOB_CONTENTS = "job_contents"
 SKILL_WITHHELD_CODES = (
     "too_large", "unreadable", "name_unsupported",
     "secret_private_key", "secret_token", "secret_assignment", "secret_in_url",
@@ -300,8 +314,34 @@ def check_skill_content(body):
             raise ContractError(f"{path}.content", "base64")
 
 
+def check_job_content(body):
+    """Raise ContractError unless `body` is a text of a cron job that makes its hash, as Fleet reckons
+    it: a definition by all of its text, an event by its job, kind and time."""
+    body = _object(body, "body")
+    _text(body, "hash", "body", SHA256)
+    text = _field(body, "text", "body")
+    if not isinstance(text, str) or set(body) != {"hash", "text"}:
+        raise ContractError("body.text", "string")
+    if _sha256(text) == body["hash"]:
+        return
+    try:
+        event = _object(json.loads(text), "event")
+        _text(event, "job", "event", SCHEDULE_ID)
+        _choice(event, "kind", "event", JOB_EVENT_KINDS)
+        _text(event, "at", "event", JOB_EVENT_TIME)
+        datetime.fromisoformat(event["at"])  # a day there is
+    except (ContractError, ValueError, TypeError, RecursionError):
+        raise ContractError("body.text", "hash") from None
+    if _sha256("\n".join((event["job"], event["kind"], event["at"]))) != body["hash"]:
+        raise ContractError("body.text", "hash")
+
+
+def _sha256(text):
+    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+
+
 def check_scheduled_job(job, path):
-    """Raise ContractError unless `job` is one of `schedules.jobs` (ADR-0071)."""
+    """Raise ContractError unless `job` is one of `schedules.jobs` (ADR-0071, ADR-0074)."""
     job = _object(job, path)
     _text(job, "id", path, SCHEDULE_ID)
     name = _field(job, "name", path)
@@ -318,6 +358,14 @@ def check_scheduled_job(job, path):
     _text(job, "next_run_at", path, DATETIME, nullable=True)
     _text(job, "last_run_at", path, DATETIME, nullable=True)
     _text(job, "last_result", path, CODE, nullable=True)
+    if "definition" in job:
+        _text(job, "definition", path, SHA256)
+    if "events" in job:
+        for item, at in _items(job, "events", path, MAX_JOB_EVENTS):
+            if not matches(SHA256, item):
+                raise ContractError(at, "pattern")
+    if "failures_in_a_row" in job:
+        _integer(job, "failures_in_a_row", path, 0, MAX_FAILURES_IN_A_ROW)
 
 
 def check_schedule(schedule, path):

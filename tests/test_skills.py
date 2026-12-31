@@ -89,7 +89,8 @@ class SharedVectors(unittest.TestCase):
                 self.assertEqual(again.hexdigest(), case["hash"])
 
     def test_the_search_for_secrets_takes_linear_time(self):
-        """It runs in the agent's process. The hostile texts of Fleet's own test, 1 MiB each."""
+        """It runs in the agent's process. The hostile texts of Fleet's own test, 1 MiB each. Measured
+        in CPU time: on a busy machine the wall clock counts the waiting, too."""
         find, size = part("secret_patterns").find_secret, 1024 * 1024
         for unit in (
             b"a", b"token", b"token ", b"token: ", b"://a:", b"-eyJ", b".eyJaaaaaaaa", b"curl ",
@@ -98,9 +99,9 @@ class SharedVectors(unittest.TestCase):
         ):  # fmt: skip
             text = (unit * (size // len(unit) + 1))[:size]
             with self.subTest(unit):
-                began = time.perf_counter()
+                began = time.thread_time()
                 find(text)
-                self.assertLess(time.perf_counter() - began, 5)
+                self.assertLess(time.thread_time() - began, 5)
 
 
 class Wanted(unittest.TestCase):
@@ -112,11 +113,16 @@ class Wanted(unittest.TestCase):
             with self.subTest(case["file"]):
                 body = json.loads((directory / case["file"]).read_text("utf-8"))
                 counts.append(case["plugin"].get("skills", 0))
-                self.assertEqual(len(part("skills").wanted(body)), counts[-1])
+                uploads = part("uploads")
+                self.assertEqual(len(uploads.wanted(body, uploads.SKILL)), counts[-1])
         self.assertIn(2, counts)
 
     def test_a_list_that_is_not_whole_asks_for_nothing(self):
-        wanted, good = part("skills").wanted, "a" * 64
+        uploads, good = part("uploads"), "a" * 64
+
+        def wanted(answer):
+            return uploads.wanted(answer, uploads.SKILL)
+
         self.assertEqual(wanted({"skills_wanted": [good, good]}), [good])
         for answer in (
             None, [], {}, {"skills_wanted": good}, {"skills_wanted": []}, {"skills_wanted": {good: 1}},
@@ -147,7 +153,7 @@ class SkillsCase(PluginCase):
         self.server.before = self.before
         self.later = 0.0  # seconds the uploads' clock is ahead
         clock = mock.Mock(monotonic=lambda: time.monotonic() + self.later)
-        patcher = mock.patch.object(part("skills"), "time", clock)
+        patcher = mock.patch.object(part("uploads"), "time", clock)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.made = part("reporter").Reporter(
@@ -352,7 +358,7 @@ class Sent(SkillsCase):
         (upload,) = self.report()
         self.assertEqual(len(upload.json["files"]), 500)
         self.assertLess(len(upload.body), 2 * 1024 * 1024)
-        self.assertNotIn(b"\\u", part("skills").encode({"path": "Käse"}))
+        self.assertNotIn(b"\\u", part("uploads").encode({"path": "Käse"}))
         with open(skill / "data.bin", "ab") as file:
             file.write(b"x")
         (upload,) = self.report()
@@ -432,7 +438,7 @@ class Refused(SkillsCase):
         self.assertEqual(len(self.report()), 2)
         self.assertEqual(self.report(), [])
         # a new start of the plugin tries once more
-        self.made._skills.forget()
+        self.made._skill_sender.forget()
         self.assertEqual(len(self.report()), 2)
 
     def test_a_temporary_refusal_waits_and_is_sent_again(self):
@@ -453,7 +459,7 @@ class Refused(SkillsCase):
                 self.later += 3 * 60
                 self.answer = (200, {"result": "stored"})
                 self.assertEqual(len(self.report()), 2)
-        self.assertEqual(self.made._skills._refused, set())
+        self.assertEqual(self.made._skill_sender._refused, set())
 
     def test_the_waits_grow_and_fleet_may_name_one(self):
         self.answer = (503, {})
@@ -462,7 +468,7 @@ class Refused(SkillsCase):
             self.later += minutes * 60 - 5
             self.assertEqual(self.report(), [])
             self.later += 11 * 60
-        self.made._skills.forget()
+        self.made._skill_sender.forget()
         original = self.server.before
 
         def before(request):
@@ -529,8 +535,8 @@ class Guest(SkillsCase):
         self.addCleanup(release.set)
         self.on_upload = lambda _request: release.wait(10)
         with (
-            mock.patch.object(part("skills"), "ROUND_SECONDS", 0.6),
-            mock.patch.object(part("skills"), "LEAST_SECONDS", 0.1),
+            mock.patch.object(part("uploads"), "ROUND_SECONDS", 0.6),
+            mock.patch.object(part("uploads"), "LEAST_SECONDS", 0.1),
         ):
             began = time.monotonic()
             self.assertEqual(len(self.report()), 1)
@@ -545,7 +551,7 @@ class Guest(SkillsCase):
             self.add_skill(self.home, name, body=name)
         self.on_upload = lambda _request: setattr(self, "later", self.later + 25)
         self.assertEqual(len(self.report()), 2)
-        self.assertEqual(self.made._skills._failures, 0)
+        self.assertEqual(self.made._skill_sender._failures, 0)
 
     def test_unloading_ends_an_upload_that_waits(self):
         self.add_skill(self.home, "mine")

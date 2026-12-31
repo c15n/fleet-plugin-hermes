@@ -2,10 +2,11 @@
 
 Shows a [Hermes](https://github.com/NousResearch/hermes-agent) agent in your own Fleet:
 which version it runs, which skills, plugins and connections it has, and whether its cron jobs work. When your
-Fleet asks, it also sends the skills the agent wrote or changed (below). The plugin reports; it does not control anything. The one thing it can change is itself: it updates to a released
+Fleet asks, it also sends the skills the agent wrote or changed, and what its recurring cron jobs do and why
+they failed: prompts, scripts, error texts (both below, each with a switch). The plugin reports; it does not control anything. The one thing it can change is itself: it updates to a released
 version your Fleet names, unless you switch that off.
 
-- **Hermes:** 0.22.7 or newer. Tested on 0.22.7, 0.23.3 and 1.0.6; on a version
+- **Hermes:** 0.22.7 or newer. Tested on 0.22.7, 0.23.3 and 1.0.8; on a version
   outside 0.22.7 to 1.0.x it still reports and says that the version is untested.
 - **Needs:** nothing but Python's standard library, HTTPS to your Fleet and, for updates only,
   HTTPS to `github.com`.
@@ -103,6 +104,7 @@ plugins:
         interval_minutes: 5 # 1 to 60; a change is reported within about a minute
         auto_update: true # false: this profile's plugin stays at its version
         share_skills: true # false: no file of a skill leaves this profile
+        share_jobs: true # false: no prompt, script or error of a cron job leaves this profile
 ```
 
 ## It updates itself
@@ -185,9 +187,43 @@ What a skill says about people and work goes to your Fleet with it.
 **To keep every skill in,** set `share_skills: false`; anything but `true` counts as `false`. It holds from the
 next upload on, whatever Fleet asks. What Fleet has already stored is deleted there.
 
-A round takes a minute at most. If Fleet cannot be reached, is busy or fails, the plugin waits 5 to 60 minutes and sends
+All uploads after one report take a minute at most, with those of cron jobs (below). If Fleet cannot be reached, is busy or fails, the plugin waits 5 to 60 minutes, or as long as Fleet asks, a day at most, and sends
 the skill when Fleet asks again; reports go on meanwhile. A skill Fleet refuses for good is not sent again until
 the plugin restarts.
+
+## What your cron jobs do, and why one failed
+
+From 0.7.0 on, your Fleet can keep what the agent's recurring cron jobs do, every version of it, and why a run
+failed. Its operator switches that on per space; it is off by default. A report then still holds no such text. It
+names each by a hash, and Fleet's answer may ask for up to ten of them. The plugin sends the very texts that report
+was made from; it keeps them in memory only, until the next report. **Without a question from Fleet none of them leaves.**
+
+**What a text can hold:**
+
+- of a job: its name, prompt, skills, schedule with time zone and rules for late and missed runs, number of runs, model, provider,
+  reasoning effort, toolsets, script and monitor script with name and content, interpreter, working directory, the ids of the jobs it
+  reads from, the platforms it delivers to. Of the model's and the monitored address only the host;
+- of its last failed run, failed delivery and pause: when, the result as a code, how often in a row, and the error's text or the pause's
+  reason, up to 2,000 characters. **For a failed script that text is what the script printed; an agent that declares its run
+  failed writes it itself.**
+
+**Never in one:** anything of a successful run, the files in `cron/output`, anything of a job that runs only once (a reminder,
+say, or a job with one repeat), the chat a job came from or delivers to, a file outside the profile's `scripts` folder.
+
+**Held back alone,** with a fixed word in its place: a text with what looks like a password or a key, a prompt or script over 64 KiB, one
+that is no text, a script that is missing or lies elsewhere. Of a prompt or script held back its hash is sent, so that a change
+still shows. Ids of chats in an error are masked. Fleet searches everything again and does not store what it finds.
+
+**The search is a net, not a proof,** as for skills. What a prompt or an error says about people goes to your Fleet with it, and so does
+a chat's id that somebody wrote into a prompt or a script.
+
+**To keep all of it in,** set `share_jobs: false`; anything but `true` counts as `false`. The setting is read again right before each
+text is sent. From the next report on not even the hashes are in it, only what 0.5.0 said of a job, and how often it has
+failed in a row. What Fleet has already stored is deleted there.
+
+Skills and jobs share one minute after a report, taken from the pause before the next look, so neither puts off a report, an
+update or Hermes' end. Each waits for itself when Fleet cannot be reached, is busy or fails: 5 to 60 minutes, or as long as Fleet asks, a day at most. What Fleet refuses for
+good is not sent again until the plugin restarts.
 
 ## What leaves the agent
 
@@ -201,9 +237,10 @@ the plugin restarts.
 | plugins: name, version, source, on or off | their settings |
 | MCP connections: name, transport, on or off | command, address, headers, environment |
 | model and provider ids, the memory provider's name | keys, addresses, memories |
-| cron jobs: id, name, schedule (expression, minutes or time), on, running, paused or finished, next run, last run, the result as a code | the prompt, the output, an error's text, a script or its path, where a job delivers, why it is paused |
+| cron jobs: id, name, schedule (expression, minutes or time), on, running, paused or finished, next run, last run, the result as a code, failures in a row; with `share_jobs` on, of a recurring one also hashes of what it does and of its last failures | the output of a run that worked |
+| only when Fleet asks for that text, and `share_jobs` is on: what a recurring job does and why it failed or was paused, as listed above | what looks like a secret; anything of a job that runs once; a chat's id or name from Hermes' own fields; the schedule as it was typed; an address beyond its host; a file outside `scripts` |
 
-A cron job's name is the one piece of free text: up to 80 characters, without invisible ones. Hermes names
+A cron job's name is the one piece of free text in a report: up to 80 characters, without invisible ones. Hermes names
 a job nobody named after the first 50 characters of its prompt, or after its script; the plugin compares
 and leaves such a name out, and so it does with one of 49 or 50 characters, which may be such a cut, and
 with one like a path or an address. What it cannot know: a shorter name made from a prompt or a script
@@ -217,7 +254,7 @@ controls what it says.
 
 The plugin runs inside the gateway and is built so that it cannot get in its way: one
 background thread, no network or disk work on Hermes' threads, at most 15 seconds and 64 KiB
-per request to Fleet (15 seconds and 2 MiB for the mirror; a minute for all skills Fleet asked for at once, each under 2 MiB), waits of 5 minutes to a day after a
+per request to Fleet (15 seconds and 2 MiB for the mirror; a minute for everything Fleet asked for in one answer, each piece under 2 MiB, taken from the pause between two looks), waits of 5 minutes to a day after a
 failure, and one log line per change of state.
 If Fleet is down, nothing changes for the agent. If the data directory cannot be written, the
 plugin keeps reporting from memory and enrolment refuses before it uses the code.

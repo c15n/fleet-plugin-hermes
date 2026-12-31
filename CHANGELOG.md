@@ -3,6 +3,25 @@
 Releases of the plugin, published with it. Versions follow semver; the observation contract
 it speaks has its own version (`observation: 1`).
 
+## 0.7.0 (2026-12-30)
+
+- **Sends what a recurring cron job does and why it failed when Fleet asks for it.** Until now no prompt, script or error
+  ever left the agent. Fleet asks only in a space whose operator switched that on, by hashes the report just named, at most
+  ten at a time. What is sent is the very text that report was made from, or nothing.
+- An address whose password Hermes has already replaced (`https://***:***@example.com`) no longer holds a
+  skill back. A password that only begins with `*` still does.
+- A report names, by hash alone, what each recurring cron job does (prompt, schedule, model, tools, its scripts …) and its
+  last failed run, failed delivery and pause, and says how often it has failed in a row. The texts are kept in the agent's
+  memory only, until the next report. What looks like a password or a key and ids of chats never get into one; a script is read
+  only inside the profile's `scripts` folder; nothing is taken from a job that runs once, or from a successful run.
+- New setting `share_jobs`, on by default. With anything but `true` a report says of a cron job only what it said before,
+  and how often it has failed in a row: not even a hash. It is read again right before each text is sent.
+- Skills and cron jobs share one minute after a report. It is taken from the pause before the next look, so no upload puts
+  off a report, not even with `interval_minutes: 1`. When Fleet refuses one or does not answer, only that one waits.
+- Tested on Hermes 0.22.7, 0.23.3 and 1.0.8, which can start a job's runs up to a number of seconds late
+  (`jitter_seconds`): that is part of what a job does.
+- Needs a Fleet that collects cron jobs to have an effect; an older one never asks.
+
 ## 0.6.0 (2026-12-26)
 
 - **Sends the files of a skill when Fleet asks for it.** Until now no text of a skill ever left the agent.

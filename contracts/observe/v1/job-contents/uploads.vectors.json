@@ -1,0 +1,611 @@
+{
+  "note": "The texts of POST /observe/v1/job-contents (ADR-0074); a body is `{hash, text}`. `parts` are joined to the text by the test, so that no scanner takes this file for a leak: every secret and chat is made up. `is`: what the text is by its hash, a definition (SHA-256 of the text), an event (SHA-256 of `<job>\\n<kind>\\n<at>`) or neither (null, 409). `code`: why Fleet refuses it, null when it is stored. `kept`: what Fleet keeps of an event.",
+  "cases": [
+    {
+      "name": "a definition with every field",
+      "is": "definition",
+      "code": null,
+      "hash": "494a65c7a49f24f43a5966fce851b779f18b3cf191d0a8f90dd23088ec970ee9",
+      "parts": [
+        "{\"name\":\"Tägliche Prüfung\",\"prompt\":\"Lies die Seite.\\nSag \\\"fertig\\\".\",\"skills\":[\"invoices\"],\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"timezone\":\"Europe/Berlin\",\"grace_minutes\":30,\"jitter_seconds\":90,\"catch_up\":false,\"repeats\":5,\"model\":\"anthropic/claude-sonnet-4.5\",\"provider\":\"openrouter\",\"model_host\":\"api.example.com:8443\",\"reasoning_effort\":\"high\",\"toolsets\":[\"web\",\"file\"],\"no_agent\":false,\"script\":{\"name\":\"look.sh\",\"content\":\"#!/bin/sh\\necho looking; exit 1\\n\"},\"monitor_script\":{\"name\":\"watch.py\",\"content\":\"print(1)\\n\"},\"monitor_host\":\"status.example.com\",\"interpreter\":\"/opt/data/venv/bin/python\",\"workdir\":\"/opt/data/work\",\"context_from\":[\"b777e663b338\"],\"attach_to_session\":false,\"wrap_response\":true,\"delivery\":[\"telegram\",\"bot-chat\"],\"failure_delivery\":[\"email\"]}"
+      ]
+    },
+    {
+      "name": "only a schedule",
+      "is": "definition",
+      "code": null,
+      "hash": "59e4e00baa202973b804abc65e7d69403a5118610db54a6baff9525d1bfe51f8",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"interval\",\"minutes\":30}}"
+      ]
+    },
+    {
+      "name": "a field only a newer plugin sends",
+      "is": "definition",
+      "code": null,
+      "hash": "7359081b61eb541a8268165ff8d96a8c3e2db72eb77ae1f66a1c5eaa053d8911",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"later\":{\"deep\":[1,null,\"x\"]},\"prompt\":\"a\"}"
+      ]
+    },
+    {
+      "name": "texts held back alone",
+      "is": "definition",
+      "code": null,
+      "hash": "4a5d8b1558245f0caa3b1150c2d9967c34293f33c36ee1e0d5b42bb5d5a74571",
+      "parts": [
+        "{\"name\":{\"withheld\":\"secret_assignment\"},\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"prompt\":{\"withheld\":\"secret_token\",\"hash\":\"148de9c5a7a44d19e56cd9ae1a554bf67847afb0c58f6e12fa29ac7ddfca9940\"},\"script\":{\"name\":\"look.sh\",\"content\":{\"withheld\":\"too_large\",\"hash\":\"043a718774c572bd8a25adbeb1bfcd5c0256ae11cecf9f9c3f925d0e52beaf89\"}}}"
+      ]
+    },
+    {
+      "name": "a password Hermes has removed",
+      "is": "definition",
+      "code": null,
+      "hash": "14f7e23be32bb7ee07161a28521f7d4254df9f40d812651b4c33787489b33866",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"prompt\":\"see https://***:***@example.com/x\"}"
+      ]
+    },
+    {
+      "name": "a chat written in a prompt stays",
+      "is": "definition",
+      "code": null,
+      "hash": "77c74faf25d51a1b88bce27a1d117545d059d38616bee6bf0454d09f72879d5c",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"prompt\":\"write to telegram:-1001234567890\"}"
+      ]
+    },
+    {
+      "name": "a token in a prompt",
+      "is": "definition",
+      "code": "secret_token",
+      "hash": "6d49b184f4b84e30c3a03209f3753de4860e18ac751bd5800e480f772d41d161",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"prompt\":\"use ghp_a1B2c3D4e5F6g",
+        "7H8i9J0k1L2m3N4o5\"}"
+      ]
+    },
+    {
+      "name": "a token behind an escape",
+      "is": "definition",
+      "code": "secret_token",
+      "hash": "e42500c5529f9559ac933e0e537ebb91cd118ad8720a96993866936f85863089",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"prompt\":\"use gh\\u0070_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5\"}"
+      ]
+    },
+    {
+      "name": "a token in a key that stands twice",
+      "is": "definition",
+      "code": "secret_token",
+      "hash": "ffa8539eca552be15ea68bd70434801ef9170bf177d882bd4afdc8b369ae284e",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"prompt\":\"gh\\u0070_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5\",\"prompt\":\"x\"}"
+      ]
+    },
+    {
+      "name": "a token in a field only a newer plugin sends",
+      "is": "definition",
+      "code": "secret_token",
+      "hash": "ddba39e5c9cdd4aac0dd5cfa342621053b33587d878839944ab43e42be8cf848",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"later\":[{\"x\":\"ghp_a1B2c3D4e5F6g",
+        "7H8i9J0k1L2m3N4o5\"}]}"
+      ]
+    },
+    {
+      "name": "a token as a field's name",
+      "is": "definition",
+      "code": "secret_token",
+      "hash": "40b790f8f92b9a2bd8d0ced24645cb07af9d0a2c9387a35969aaf68fc8710702",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"later\":{\"ghp_a1B2c3D4e5F6g",
+        "7H8i9J0k1L2m3N4o5\":1}}"
+      ]
+    },
+    {
+      "name": "a password between escaped quotes",
+      "is": "definition",
+      "code": "secret_assignment",
+      "hash": "a96947c024c37372f34c3c4766b7b321e2479c8e133a79d6d7d6941ee4164feb",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"prompt\":\"{\\\"passwor",
+        "d\\\": \\\"Somme",
+        "r2026!\\\"}\"}"
+      ]
+    },
+    {
+      "name": "a password after an escaped line break",
+      "is": "definition",
+      "code": "secret_assignment",
+      "hash": "72a96d7efd7817bfec83565f67cb474d55f34b96819acf8032538e8cc8281f98",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"prompt\":\"a\\npasswo",
+        "rd=\\\"Somme",
+        "r2026!\\\"\\nb\"}"
+      ]
+    },
+    {
+      "name": "a password by its field's name, behind an escape and line breaks",
+      "is": "definition",
+      "code": "secret_assignment",
+      "hash": "db89cf1099afa5bf3c1b62a8f5c9d655042a3693d100e105994db22de1e25ddf",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"later\":{\"pass\\u0077ord\" \n:\n \"Somme",
+        "r2026!\"}}"
+      ]
+    },
+    {
+      "name": "a password with a line break at its end",
+      "is": "definition",
+      "code": "secret_assignment",
+      "hash": "637f89ee36cc47201a89b2758015043565de1d3e30306f7f1a7dce026bf989a1",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"interval\",\"minutes\":5},\"later\":{\"pass",
+        "word\":\"Sommer",
+        "2026!\\n\"}}"
+      ]
+    },
+    {
+      "name": "a password after a line break",
+      "is": "definition",
+      "code": "secret_assignment",
+      "hash": "ca6d445bb02f98c372a4a8440f0b32f295bd9a4a24bb99ec27677a5d0a4e1390",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"interval\",\"minutes\":5},\"later\":{\"pass",
+        "word\":\"\\nSommer",
+        "2026!\"}}"
+      ]
+    },
+    {
+      "name": "a password with a line break inside",
+      "is": "definition",
+      "code": "secret_assignment",
+      "hash": "04a9ede45febc41070d10e1adcf9e7d0e1a1208677bd6f574394be7b865906f9",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"interval\",\"minutes\":5},\"later\":{\"pass",
+        "word\":\"foo\\r\\nSommer",
+        "2026!\"}}"
+      ]
+    },
+    {
+      "name": "a password with a tab at its end",
+      "is": "definition",
+      "code": "secret_assignment",
+      "hash": "dfeaa2c3777a11cd6561aa49b34e685b6b02767d16c00649cfe139a8b4e4aadb",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"interval\",\"minutes\":5},\"later\":{\"pass",
+        "word\":\"Sommer",
+        "2026!\\t\"}}"
+      ]
+    },
+    {
+      "name": "a password between spaces",
+      "is": "definition",
+      "code": "secret_assignment",
+      "hash": "3058515a235d677adc738ef6a3f44ff0389837cc84cbf15c2e15691b44c88c40",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"interval\",\"minutes\":5},\"later\":{\"pass",
+        "word\":\" Sommer",
+        "2026! \"}}"
+      ]
+    },
+    {
+      "name": "a password under a name with a line break",
+      "is": "definition",
+      "code": "secret_assignment",
+      "hash": "2496eb89b30e87ee3e9726e40c194d751eb0c96e14a122cc9353dd94869ff385",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"interval\",\"minutes\":5},\"later\":{\"pass",
+        "word\\n\":\"Sommer",
+        "2026!\"}}"
+      ]
+    },
+    {
+      "name": "a password in a list",
+      "is": "definition",
+      "code": "secret_assignment",
+      "hash": "959ca0b770a8a38373c40e50c3be6a93db6c72de4ed085196d8979a6eee8e676",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"interval\",\"minutes\":5},\"later\":{\"pass",
+        "word\":[\"Sommer",
+        "2026!\"]}}"
+      ]
+    },
+    {
+      "name": "a number by its field's name",
+      "is": "definition",
+      "code": "secret_assignment",
+      "hash": "2f91b7bc7e3ea920e2219a8ddc7a8aaad7057537b69fe87ae59df8eb4afd0833",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"later\":{\"api",
+        "_key\":12345678}}"
+      ]
+    },
+    {
+      "name": "an address before the next field is no password",
+      "is": "definition",
+      "code": null,
+      "hash": "c86d75bdd59b4ad7190182c5623bb05c5d4a6d700b4de4916a2b399139282eb5",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * *\"},\"prompt\":\"see https://example.com\",\"workdir\":\"/x\",\"later\":{\"mail\":\"a@example.com\"}}"
+      ]
+    },
+    {
+      "name": "no JSON",
+      "is": "definition",
+      "code": "invalid",
+      "hash": "6d995dba1af0373913b98421f7b825327673d9870e4227386600e9d929f2c90c",
+      "parts": [
+        "Say hello"
+      ]
+    },
+    {
+      "name": "no object",
+      "is": "definition",
+      "code": "invalid",
+      "hash": "080a9ed428559ef602668b4c00f114f1a11c3f6b02a435f0bdc154578e4d7f22",
+      "parts": [
+        "[1]"
+      ]
+    },
+    {
+      "name": "without a schedule",
+      "is": "definition",
+      "code": "invalid",
+      "hash": "732acbb3e402e912437dbe53442ca54368b45e73c284acbf4c0530fac53cca74",
+      "parts": [
+        "{\"prompt\":\"a\"}"
+      ]
+    },
+    {
+      "name": "a one-time job",
+      "is": "definition",
+      "code": "invalid",
+      "hash": "830639f709a1da86bddcf72d53d5046613e94ee85acd85acc9f7b96eea3d7c96",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"once\",\"at\":\"2026-12-28T09:00:00+01:00\"},\"prompt\":\"a\"}"
+      ]
+    },
+    {
+      "name": "one repeat is a one-time job",
+      "is": "definition",
+      "code": "invalid",
+      "hash": "c50461941ae9f9ada13245b7f4ab7cf7939ea3a2adca1a903066948dd51d9cff",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"repeats\":1}"
+      ]
+    },
+    {
+      "name": "a chat in the delivery",
+      "is": "definition",
+      "code": "invalid",
+      "hash": "2a545bbea62293224b8ab2de1515852f8d6d1ec02d1c3323649e8b2bd4fca7b0",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"delivery\":[\"telegram:-1001234567890\"]}"
+      ]
+    },
+    {
+      "name": "an address with a path as a host",
+      "is": "definition",
+      "code": "invalid",
+      "hash": "8d6fcdea525b615ea1f03dc3a2b487be65190c42e0e4551f5aa53a8f0736797a",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"},\"model_host\":\"https://example.com/v1\"}"
+      ]
+    },
+    {
+      "name": "a failed run",
+      "is": "event",
+      "code": null,
+      "hash": "01b94001c23ca0237cb3d885452e7ce08f9d71ff23981c98c4db31ba0398e564",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-12-28T10:13:10.714030Z\",\"result\":\"error\",\"failures_in_a_row\":3,\"text\":\"exited with code 1\\nlooking\"}"
+      ],
+      "kept": {
+        "kind": "run_failed",
+        "at": "2026-12-28T10:13:10.714030Z",
+        "result": "error",
+        "failures_in_a_row": 3,
+        "text": "exited with code 1\nlooking",
+        "withheld": null
+      }
+    },
+    {
+      "name": "a failed delivery, its chat masked",
+      "is": "event",
+      "code": null,
+      "hash": "06e6c8c87a3c95c1e536387c6774b6d0c36538e26b19c1e4de26661b0cbb3b2a",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"delivery_failed\",\"at\":\"2026-12-28T10:13:10.714030Z\",\"text\":\"delivery error: no route (target telegram:***)\"}"
+      ],
+      "kept": {
+        "kind": "delivery_failed",
+        "at": "2026-12-28T10:13:10.714030Z",
+        "result": null,
+        "failures_in_a_row": null,
+        "text": "delivery error: no route (target telegram:***)",
+        "withheld": null
+      }
+    },
+    {
+      "name": "a pause",
+      "is": "event",
+      "code": null,
+      "hash": "98d31eddab7707cb197df074bdf3d4d498dbd2776859387d9a3c31f61b711c5f",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"paused\",\"at\":\"2026-12-28T10:13:10.000000Z\",\"text\":\"\"}"
+      ],
+      "kept": {
+        "kind": "paused",
+        "at": "2026-12-28T10:13:10.000000Z",
+        "result": null,
+        "failures_in_a_row": null,
+        "text": "",
+        "withheld": null
+      }
+    },
+    {
+      "name": "a text held back",
+      "is": "event",
+      "code": null,
+      "hash": "01b94001c23ca0237cb3d885452e7ce08f9d71ff23981c98c4db31ba0398e564",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-12-28T10:13:10.714030Z\",\"result\":\"error\",\"text\":{\"withheld\":\"secret_token\"}}"
+      ],
+      "kept": {
+        "kind": "run_failed",
+        "at": "2026-12-28T10:13:10.714030Z",
+        "result": "error",
+        "failures_in_a_row": null,
+        "text": null,
+        "withheld": "secret_token"
+      }
+    },
+    {
+      "name": "a later field",
+      "is": "event",
+      "code": null,
+      "hash": "01b94001c23ca0237cb3d885452e7ce08f9d71ff23981c98c4db31ba0398e564",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-12-28T10:13:10.714030Z\",\"text\":\"a\",\"later\":[1]}"
+      ],
+      "kept": {
+        "kind": "run_failed",
+        "at": "2026-12-28T10:13:10.714030Z",
+        "result": null,
+        "failures_in_a_row": null,
+        "text": "a",
+        "withheld": null
+      }
+    },
+    {
+      "name": "a token",
+      "is": "event",
+      "code": "secret_token",
+      "hash": "01b94001c23ca0237cb3d885452e7ce08f9d71ff23981c98c4db31ba0398e564",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-12-28T10:13:10.714030Z\",\"result\":\"error\",\"text\":\"bad ghp_a1B2c3D4e5F6g",
+        "7H8i9J0k1L2m3N4o5\"}"
+      ],
+      "kept": {
+        "kind": "run_failed",
+        "at": "2026-12-28T10:13:10.714030Z",
+        "result": null,
+        "failures_in_a_row": null,
+        "text": null,
+        "withheld": "secret_token"
+      }
+    },
+    {
+      "name": "a token behind an escape",
+      "is": "event",
+      "code": "secret_token",
+      "hash": "01b94001c23ca0237cb3d885452e7ce08f9d71ff23981c98c4db31ba0398e564",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-12-28T10:13:10.714030Z\",\"text\":\"bad gh\\u0070_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5\"}"
+      ],
+      "kept": {
+        "kind": "run_failed",
+        "at": "2026-12-28T10:13:10.714030Z",
+        "result": null,
+        "failures_in_a_row": null,
+        "text": null,
+        "withheld": "secret_token"
+      }
+    },
+    {
+      "name": "a token in a later field",
+      "is": "event",
+      "code": "secret_token",
+      "hash": "01b94001c23ca0237cb3d885452e7ce08f9d71ff23981c98c4db31ba0398e564",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-12-28T10:13:10.714030Z\",\"text\":\"a\",\"later\":\"ghp_a1B2c3D4e5F6g",
+        "7H8i9J0k1L2m3N4o5\"}"
+      ],
+      "kept": {
+        "kind": "run_failed",
+        "at": "2026-12-28T10:13:10.714030Z",
+        "result": null,
+        "failures_in_a_row": null,
+        "text": null,
+        "withheld": "secret_token"
+      }
+    },
+    {
+      "name": "a chat",
+      "is": "event",
+      "code": "chat_id",
+      "hash": "01b94001c23ca0237cb3d885452e7ce08f9d71ff23981c98c4db31ba0398e564",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-12-28T10:13:10.714030Z\",\"text\":\"no route (target telegram:-1001234567890:55)\"}"
+      ],
+      "kept": {
+        "kind": "run_failed",
+        "at": "2026-12-28T10:13:10.714030Z",
+        "result": null,
+        "failures_in_a_row": null,
+        "text": null,
+        "withheld": "chat_id"
+      }
+    },
+    {
+      "name": "a chat behind an escape",
+      "is": "event",
+      "code": "chat_id",
+      "hash": "01b94001c23ca0237cb3d885452e7ce08f9d71ff23981c98c4db31ba0398e564",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-12-28T10:13:10.714030Z\",\"text\":\"no route (target telegram\\u003a-1001234567890)\"}"
+      ],
+      "kept": {
+        "kind": "run_failed",
+        "at": "2026-12-28T10:13:10.714030Z",
+        "result": null,
+        "failures_in_a_row": null,
+        "text": null,
+        "withheld": "chat_id"
+      }
+    },
+    {
+      "name": "a chat as a number in a later field",
+      "is": "event",
+      "code": "chat_id",
+      "hash": "01b94001c23ca0237cb3d885452e7ce08f9d71ff23981c98c4db31ba0398e564",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-12-28T10:13:10.714030Z\",\"text\":\"a\",\"chat_id\":4711}"
+      ],
+      "kept": {
+        "kind": "run_failed",
+        "at": "2026-12-28T10:13:10.714030Z",
+        "result": null,
+        "failures_in_a_row": null,
+        "text": null,
+        "withheld": "chat_id"
+      }
+    },
+    {
+      "name": "a character no database takes",
+      "is": "event",
+      "code": "not_text",
+      "hash": "01b94001c23ca0237cb3d885452e7ce08f9d71ff23981c98c4db31ba0398e564",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-12-28T10:13:10.714030Z\",\"text\":\"a\\u0000b\"}"
+      ],
+      "kept": {
+        "kind": "run_failed",
+        "at": "2026-12-28T10:13:10.714030Z",
+        "result": null,
+        "failures_in_a_row": null,
+        "text": null,
+        "withheld": "not_text"
+      }
+    },
+    {
+      "name": "half a character",
+      "is": "event",
+      "code": "not_text",
+      "hash": "01b94001c23ca0237cb3d885452e7ce08f9d71ff23981c98c4db31ba0398e564",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-12-28T10:13:10.714030Z\",\"text\":\"a\\ud83cb\"}"
+      ],
+      "kept": {
+        "kind": "run_failed",
+        "at": "2026-12-28T10:13:10.714030Z",
+        "result": null,
+        "failures_in_a_row": null,
+        "text": null,
+        "withheld": "not_text"
+      }
+    },
+    {
+      "name": "no text and no reason",
+      "is": "event",
+      "code": "invalid",
+      "hash": "01b94001c23ca0237cb3d885452e7ce08f9d71ff23981c98c4db31ba0398e564",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-12-28T10:13:10.714030Z\",\"result\":\"error\"}"
+      ],
+      "kept": {
+        "kind": "run_failed",
+        "at": "2026-12-28T10:13:10.714030Z",
+        "result": null,
+        "failures_in_a_row": null,
+        "text": null,
+        "withheld": "invalid"
+      }
+    },
+    {
+      "name": "a result that is a sentence",
+      "is": "event",
+      "code": "invalid",
+      "hash": "01b94001c23ca0237cb3d885452e7ce08f9d71ff23981c98c4db31ba0398e564",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-12-28T10:13:10.714030Z\",\"text\":\"a\",\"result\":\"went wrong\"}"
+      ],
+      "kept": {
+        "kind": "run_failed",
+        "at": "2026-12-28T10:13:10.714030Z",
+        "result": null,
+        "failures_in_a_row": null,
+        "text": null,
+        "withheld": "invalid"
+      }
+    },
+    {
+      "name": "another definition's hash",
+      "is": null,
+      "hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "parts": [
+        "{\"schedule\":{\"kind\":\"cron\",\"expression\":\"0 9 * * MON-FRI\"}}"
+      ]
+    },
+    {
+      "name": "another job's event",
+      "is": null,
+      "hash": "e41628ee48e71d7cf9e40db90d3ae37fded22bf303c0353fb40c62c6aa011b5e",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-12-28T10:13:10.714030Z\",\"text\":\"a\"}"
+      ]
+    },
+    {
+      "name": "a time without its decimals",
+      "is": null,
+      "hash": "c6b40a0f783c51a85aa933e9716c8ba56af9944bb18c6d00b71c389804190fb0",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-12-28T10:13:10Z\",\"text\":\"a\"}"
+      ]
+    },
+    {
+      "name": "a time with an offset",
+      "is": null,
+      "hash": "e5c71d7d001b88ff49645ccde6657d946219109969b276e00dc206707aeb3ab5",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-12-28T11:13:10.714030+01:00\",\"text\":\"a\"}"
+      ]
+    },
+    {
+      "name": "a day that does not exist",
+      "is": null,
+      "hash": "d4b71de57cda219c39d593427008481168b2591388386a4146a93ca2bca08649",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"2026-02-30T10:13:10.714030Z\",\"text\":\"a\"}"
+      ]
+    },
+    {
+      "name": "the year 0",
+      "is": null,
+      "hash": "877d7887cc5106836fbcbe6a53cf99e1d510d5d5fe12ebfa5f06557cc10479ae",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_failed\",\"at\":\"0000-12-28T10:13:10.714030Z\",\"text\":\"a\"}"
+      ]
+    },
+    {
+      "name": "a kind Fleet does not know",
+      "is": null,
+      "hash": "188c9048685aef2ca75df3558aa2591379cd3c98244ee383ec9be6ea56f1e1cb",
+      "parts": [
+        "{\"job\":\"2629ae742937\",\"kind\":\"run_started\",\"at\":\"2026-12-28T10:13:10.714030Z\",\"text\":\"a\"}"
+      ]
+    }
+  ]
+}

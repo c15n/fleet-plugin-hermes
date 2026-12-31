@@ -1,0 +1,120 @@
+{
+  "observation": 1,
+  "sent_at": "2026-12-26T08:30:00Z",
+  "report_interval_seconds": 60,
+  "agent": {
+    "native_key": "default",
+    "framework": {
+      "name": "hermes",
+      "version": "0.23.3",
+      "detected_by": "user_agent"
+    },
+    "plugin": {
+      "name": "agent-fleet",
+      "version": "0.7.0",
+      "revision": null,
+      "source": "unknown",
+      "tree": "unknown"
+    }
+  },
+  "deployment": {
+    "install_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+    "root_profile": true,
+    "profile_count": 0
+  },
+  "inventory": {
+    "skills": {
+      "bundled_count": 0,
+      "unlisted_count": 0,
+      "items": []
+    },
+    "plugins": [],
+    "connections": [],
+    "model": {
+      "provider": null,
+      "model": null
+    },
+    "memory_provider": null
+  },
+  "capabilities": [
+    "schedules",
+    "job_contents"
+  ],
+  "warnings": [],
+  "schedules": {
+    "jobs": [
+      {
+        "id": "2629ae742937",
+        "name": "Tägliche Prüfung: Übersicht",
+        "schedule": {
+          "kind": "cron",
+          "expression": "0 9 * * MON-FRI"
+        },
+        "state": "scheduled",
+        "next_run_at": "2026-12-28T09:00:00+01:00",
+        "last_run_at": "2026-12-25T09:01:12.180557+01:00",
+        "last_result": "ok",
+        "definition": "494a65c7a49f24f43a5966fce851b779f18b3cf191d0a8f90dd23088ec970ee9",
+        "events": [
+          "01b94001c23ca0237cb3d885452e7ce08f9d71ff23981c98c4db31ba0398e564"
+        ],
+        "failures_in_a_row": -1
+      },
+      {
+        "id": "b777e663b338",
+        "name": "Backup prüfen",
+        "schedule": {
+          "kind": "interval",
+          "minutes": 30
+        },
+        "state": "running",
+        "next_run_at": null,
+        "last_run_at": "2026-12-26T08:00:02+00:00",
+        "last_result": "error",
+        "definition": "59e4e00baa202973b804abc65e7d69403a5118610db54a6baff9525d1bfe51f8",
+        "events": [
+          "e41628ee48e71d7cf9e40db90d3ae37fded22bf303c0353fb40c62c6aa011b5e",
+          "4b4ac0ecb944db17f5b612f2a96f0b558bbf2871e26af6f2f897d6e387386e0b",
+          "096d14afd435ba0442d3bfce4f28ffb075aa6a3860b923ce90294e3135517631"
+        ],
+        "failures_in_a_row": 3
+      },
+      {
+        "id": "14210d7677ca",
+        "name": null,
+        "schedule": {
+          "kind": "interval",
+          "minutes": 120
+        },
+        "state": "paused",
+        "next_run_at": null,
+        "last_run_at": null,
+        "last_result": null,
+        "definition": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+        "events": []
+      },
+      {
+        "id": "a3954a7db4bf",
+        "name": "Einmal 🎉",
+        "schedule": {
+          "kind": "once",
+          "at": "2026-12-25T20:14:31.121162+00:00"
+        },
+        "state": "finished",
+        "next_run_at": null,
+        "last_run_at": "2026-12-25T20:15:02+00:00",
+        "last_result": "delivery_failed"
+      },
+      {
+        "id": "ed0564a932fa",
+        "name": "Weekly",
+        "schedule": null,
+        "state": "error",
+        "next_run_at": null,
+        "last_run_at": null,
+        "last_result": "blocked_config"
+      }
+    ],
+    "unlisted_count": 2
+  }
+}

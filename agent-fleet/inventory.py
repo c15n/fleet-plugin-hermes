@@ -721,9 +721,12 @@ def unobserved(root):
 # ---- the report ----------------------------------------------------------------------------
 
 
-def build_report(profile, install_id, interval_seconds, extra_warnings=(), places=None):
+def build_report(
+    profile, install_id, interval_seconds, extra_warnings=(), places=None, contents=None
+):
     """The report `observation: 1`, at most MAX_BODY_BYTES as JSON. `places` (a dict) says that
-    this profile shares its skills, and gains where they lie (`skills`)."""
+    this profile shares its skills, and gains where they lie (`skills`). `contents` (`jobs.Contents`)
+    says that it shares what its cron jobs do, and gains the texts whose hashes this report names."""
     notes = Notes()
     notes.warnings.update(extra_warnings)
     found = framework()
@@ -735,6 +738,8 @@ def build_report(profile, install_id, interval_seconds, extra_warnings=(), place
     settings = notes.read("config", config, {})
     if places is not None:
         notes.capabilities.add(contract.SKILL_CONTENTS)
+    if contents is not None:
+        notes.capabilities.add(contract.JOB_CONTENTS)
     if _section(settings, "plugins").get("isolation") == "host":
         notes.warnings.add("isolation_host_unsupported")
     own = own_plugin(profile.home)
@@ -750,8 +755,10 @@ def build_report(profile, install_id, interval_seconds, extra_warnings=(), place
         "model": model(settings, notes),
         "memory_provider": memory_provider(settings, notes),
     }
+    if contents is not None:
+        contents.start(profile.home)
     try:
-        jobs = schedules.read(profile.home)
+        jobs = schedules.read(profile.home, contents)
     except Exception:  # said as one fixed code: "not reported" would look like an older plugin
         jobs = None
         notes.warnings.add(contract.SCHEDULES_UNREADABLE)
@@ -775,10 +782,14 @@ def build_report(profile, install_id, interval_seconds, extra_warnings=(), place
         "warnings": [{"code": code} for code in sorted(notes.warnings)],
     }
     if jobs is None:
+        if contents is not None:
+            contents.keep(None)
         return fit(body)
     # The jobs take what the rest leaves: a skill that made room for one would look removed.
     fit(body, contract.MAX_BODY_BYTES - schedules.ENVELOPE_BYTES)
     body["schedules"] = schedules.within(jobs, contract.MAX_BODY_BYTES - len(encode(body)))
+    if contents is not None:
+        contents.keep(body["schedules"])
     return body
 
 

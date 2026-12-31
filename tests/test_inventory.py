@@ -114,7 +114,7 @@ class Report(PluginCase):
     def test_a_version_outside_the_tested_range_is_said(self):
         for version, supported in (
             ("0.22.5", False), ("0.22.6", False), ("0.22.7", True), ("0.23.2", True),
-            ("0.23.3", True), ("0.30.0", True), ("1.0.6", True),
+            ("0.23.3", True), ("0.30.0", True), ("1.0.6", True), ("1.0.8", True),
             ("1.0.99", True), ("1.1.0", False), ("2.0.0", False),
         ):
             self.hermes.version = version
@@ -290,7 +290,7 @@ class Report(PluginCase):
         self.configure({"mcp_servers": servers})
         with mock.patch.object(part("inventory"), "IMAGE_PROVENANCE", "/nonexistent"):
             for version, on in (
-                ("0.22.5", True), ("0.23.1", True), ("0.23.2", False), ("1.0.6", False),
+                ("0.22.5", True), ("0.23.1", True), ("0.23.2", False), ("1.0.6", False), ("1.0.8", False),
                 ("unknown", False),  # Hermes cannot say: as the versions since 0.23.2 do
             ):
                 self.hermes.version = version

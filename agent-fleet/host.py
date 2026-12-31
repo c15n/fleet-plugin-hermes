@@ -19,7 +19,13 @@ def start(ctx):
     from hermes_constants import get_hermes_home
 
     profile = state.Profile(get_hermes_home())
-    reporter = Reporter(profile, lambda: settings(ctx), data_dir, lambda: share_skills(ctx))
+    reporter = Reporter(
+        profile,
+        lambda: settings(ctx),
+        data_dir,
+        lambda: share_skills(ctx),
+        lambda: share_jobs(ctx),
+    )
     try:
         ctx.register_cli_command(
             PLUGIN_NAME,
@@ -51,6 +57,12 @@ def settings(ctx):
 def share_skills(ctx):
     """Whether this profile lets Fleet have its skills' files (ADR-0073). Only `true` does."""
     return ctx.get_config("share_skills", True) is True
+
+
+def share_jobs(ctx):
+    """Whether this profile lets Fleet know what its cron jobs do and why they failed (ADR-0074).
+    Only `true` does; else a report holds not even a hash of it."""
+    return ctx.get_config("share_jobs", True) is True
 
 
 def data_dir():

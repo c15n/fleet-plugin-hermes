@@ -15,8 +15,11 @@ nothing else, leads to `updater.py`, in `_update`, which runs in this thread and
 new version's reporter then goes on. So every module an update needs is imported here at the
 top, before anything can replace the plugin's files.
 
-Or it asks for the files of skills this very report named (`skills_wanted`, ADR-0073): `skills.py`
-sends them, in this thread and after the report.
+Or it asks for what this very report named by its hash: the files of skills (`skills_wanted`,
+ADR-0073, made by `skills.py`) and what cron jobs do and why they failed (`jobs_wanted`, ADR-0074:
+texts that `jobs.py` keeps in this process until the next report). `_send_asked` sends both with
+`uploads.py`, in this thread, after the report and within the pause before the next cycle. With
+`share_skills` or `share_jobs` off a report does not even say that this plugin could send them.
 """
 
 import logging
@@ -27,7 +30,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import PLUGIN_NAME, __version__, contract, inventory, skills, state, transport, updater
+from . import PLUGIN_NAME, __version__, contract, inventory, jobs, skills, state, transport, updater, uploads
 from .lease import Lease
 
 logger = logging.getLogger(__name__)
@@ -127,14 +130,22 @@ def _spread(seconds):
 
 
 class Reporter:
-    def __init__(self, profile, settings, data_dir=None, share_skills=None):
+    def __init__(self, profile, settings, data_dir=None, share_skills=None, share_jobs=None):
         self._profile = profile
         self._settings = settings  # () -> (enabled, interval in minutes, auto_update)
         self._data_dir = data_dir or (lambda: profile.data_dir)
         self._share_skills = share_skills or (lambda: False)
+        self._share_jobs = share_jobs or (lambda: False)
+        self._jobs = jobs.Contents()
         self._stop = threading.Event()
-        self._skills = skills.Sender(self._may_send_skills, self._stop.is_set, backoff_seconds)
-        self._wanted, self._places = [], {}  # what the last answer asked for, and where it lies
+        stopped = self._stop.is_set
+        self._job_sender = uploads.Sender(uploads.JOB, self._may_send_jobs, stopped, backoff_seconds)
+        self._skill_sender = uploads.Sender(
+            uploads.SKILL, self._may_send_skills, stopped, backoff_seconds
+        )
+        # What the last answer asked for, and where the skills lie.
+        self._jobs_wanted, self._skills_wanted, self._places = [], [], {}
+        self._sending = 0.0  # seconds of this cycle's pause that uploads took
         self._lease = None
         self._enrolment_id = None
         self._memory = {}
@@ -172,7 +183,8 @@ class Reporter:
                     self.cycle()
                 except Exception as error:
                     self._log(f"cycle_failed_{type(error).__name__}", problem=True)
-                if self._stop.wait(CYCLE_SECONDS):
+                # Uploads take their time from the pause: they never put off the next cycle.
+                if self._stop.wait(max(CYCLE_SECONDS - self._sending, 0)):
                     return
         except Exception as error:
             self._log(f"stopped_{type(error).__name__}", problem=True)
@@ -183,11 +195,13 @@ class Reporter:
     # ---- one cycle -----------------------------------------------------------------------
 
     def cycle(self):
+        self._sending = 0.0
         if self._handed_over:
             return
         enabled, minutes, auto_update = self._settings()
         if not enabled:
             self._log("disabled")
+            self._jobs.forget()
             self._unshare(self._profile.data_dir)
             return
         directory = Path(self._data_dir())
@@ -262,21 +276,40 @@ class Reporter:
             self._signature = signature  # this report is done, whatever an update does
             if offer is not None:
                 self._update(offer)
-            if offer is None and self._wanted:
-                self._send_skills(directory, enrolment)
+            if offer is None:
+                self._send_asked(directory, enrolment)
+
+    def _may_send_jobs(self):
+        """The settings as they are now, asked before every upload."""
+        enabled, _minutes, _auto_update = self._settings()
+        return enabled and self._share_jobs()
 
     def _may_send_skills(self):
         """The settings as they are now, asked before every upload."""
         enabled, _minutes, _auto_update = self._settings()
         return enabled and self._share_skills()
 
-    def _send_skills(self, directory, enrolment):
-        """What Fleet asked for in the answer to the report just sent. Only a refused token is the
-        report's business too."""
-        hashes, places, self._wanted, self._places = self._wanted, self._places, [], {}
-        answer = self._skills.send(enrolment, hashes, places, USER_AGENT)
-        if answer is not None:
-            self._token_refused(directory, answer)
+    def _send_asked(self, directory, enrolment):
+        """What Fleet asked for in the answer to the report just sent, all of it before one end. Jobs
+        first: the next report may no longer have their texts. Only a refused token is the
+        report's business too, and then nothing more is sent with it."""
+        began, end = time.monotonic(), uploads.round_end()
+        try:
+            answer = self._job_sender.send(
+                enrolment, self._jobs_wanted, self._jobs.content, USER_AGENT, end
+            )
+            if answer is None:
+                answer = self._skill_sender.send(
+                    enrolment, self._skills_wanted, self._skill_content, USER_AGENT, end
+                )
+            if answer is not None:
+                self._token_refused(directory, answer)
+        finally:
+            self._jobs_wanted, self._skills_wanted, self._places = [], [], {}
+            self._sending = time.monotonic() - began
+
+    def _skill_content(self, digest):
+        return skills.content(self._places.get(digest), digest)
 
     def _update(self, offer):
         """The one way to `updater.py` (ADR-0060): Fleet accepted the report just sent and its
@@ -356,7 +389,9 @@ class Reporter:
         if self._enrolment_id == enrolment.enrolment_id:
             return
         self._enrolment_id = enrolment.enrolment_id
-        self._skills.forget()
+        self._skill_sender.forget()
+        self._job_sender.forget()
+        self._jobs.forget()
         self._sent_at = self._signature = self._accepted = self._update_code = None
         kept = state.read_json(directory / state.STATE_FILE) or {}
         memory = {}
@@ -402,9 +437,14 @@ class Reporter:
         extra = self._update_warnings(installed, auto_update)
         if not self.writable or self._lease_in_memory():
             extra.add("state_not_writable")
-        self._wanted, self._places = [], {}
+        self._jobs_wanted, self._skills_wanted, self._places = [], [], {}
         places = {} if self._share_skills() else None
-        body = inventory.build_report(self._profile, install_id, interval_seconds, extra, places)
+        contents = self._jobs if self._share_jobs() else None
+        if contents is None:
+            self._jobs.forget()
+        body = inventory.build_report(
+            self._profile, install_id, interval_seconds, extra, places, contents
+        )
         try:
             contract.check_report(body)
         except contract.ContractError as error:
@@ -435,8 +475,10 @@ class Reporter:
             else:
                 self._wait(directory, "sleeping", seconds, failures=0)
             if places:
-                self._wanted = skills.wanted(answer.body)
+                self._skills_wanted = uploads.wanted(answer.body, uploads.SKILL)
                 self._places = skills.offered(body, places)
+            if contents is not None:
+                self._jobs_wanted = uploads.wanted(answer.body, uploads.JOB)
             offer = update_offer(answer.body)
             if offer is None:
                 self._update_code = None  # it was sent, and nobody asks for that update now
@@ -450,7 +492,8 @@ class Reporter:
         return None
 
     def _token_refused(self, directory, answer):
-        """A 401, to a report or to a skill's files."""
+        """A 401, to a report or to what Fleet asked for. No text is kept for the day that follows."""
+        self._jobs.forget()
         if says_stop(answer.body):
             self._memory = {"stopped": "revoked"}
             self._unshare(directory)

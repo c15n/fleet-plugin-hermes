@@ -1,4 +1,5 @@
-"""Secrets in a skill, found by shape, before its files leave the agent (ADR-0063, ADR-0073).
+"""Secrets in a skill, found by shape, before its files leave the agent (ADR-0063, ADR-0073,
+ADR-0074).
 
 The twin of Fleet's `src/domain/secret-patterns.ts`, rule by rule: Fleet searches again before it
 stores anything, and the shared examples in `contracts/observe/v1/skill-contents/` hold the two
@@ -41,7 +42,12 @@ _SHAPES = {
         re.compile(rb"Bearer[ \t\n\r\f\v]+[A-Za-z0-9._~+/=-]{16,}"),
     ),
     IN_URL: (
-        re.compile(rb"://[^/ \t\n\r\f\v:@]+:[^/ \t\n\r\f\v@]+@"),
+        # Not a password of only `*` before the host: Hermes has already removed it (ADR-0074).
+        re.compile(
+            rb"://[^/ \t\n\r\f\v:@]+:"
+            rb"(?!\*+@[^/ \t\n\r\f\v@\"'`<>\\]*(?:[/ \t\n\r\f\v\"'`<>\\]|\Z))"
+            rb"[^/ \t\n\r\f\v@]+@"
+        ),
         re.compile(
             rb"[?&](?:token|key|secret|sig|api_key|access_token)=[A-Za-z0-9._~%+/=-]{16,}",
             re.IGNORECASE,

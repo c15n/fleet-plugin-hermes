@@ -32,17 +32,18 @@ NOT_OFFERED = {}
 # publishes it, and Hermes' own validator does not see it.
 HERMES_ATTRIBUTES = {"hermes_cli": {"__version__"}}
 PLUGIN_FILES = {
-    "__init__.py", "contract.py", "enrol.py", "host.py", "inventory.py", "lease.py",
-    "mirror.py", "plugin.yaml", "reporter.py", "schedules.py", "secret_patterns.py", "siblings.py",
-    "skills.py", "state.py", "transport.py", "updater.py",
+    "__init__.py", "chat_ids.py", "contract.py", "enrol.py", "host.py", "inventory.py", "job_scripts.py",
+    "jobs.py", "lease.py", "mirror.py", "plugin.yaml", "reporter.py", "schedules.py", "secret_patterns.py", "siblings.py",
+    "skills.py", "state.py", "transport.py", "updater.py", "uploads.py",
 }
 # The one module that may start a process: Hermes' installer, from the one-shot command
 # (ADR-0052) and from the updater (ADR-0060). What the reporter runs without an update is listed
 # in REPORTER_PATH: none of it may name that module.
 PROCESS_MODULE = "siblings.py"
 REPORTER_PATH = (
-    "__init__.py", "contract.py", "host.py", "inventory.py", "lease.py", "reporter.py",
-    "schedules.py", "secret_patterns.py", "skills.py", "state.py", "transport.py",
+    "__init__.py", "chat_ids.py", "contract.py", "host.py", "inventory.py", "job_scripts.py", "jobs.py",
+    "lease.py", "reporter.py",
+    "schedules.py", "secret_patterns.py", "skills.py", "state.py", "transport.py", "uploads.py",
 )
 # One update from start to end (ADR-0060). Only the reporter imports it, and only its `_update`
 # uses it, with what `update_offer` read from a 200 (`ways_to_the_updater`).
@@ -63,14 +64,24 @@ FORBIDDEN_NAMES = {
     "eval", "exec", "compile", "__import__", "import_module", "system", "popen", "Popen",
 }
 FORBIDDEN_MODULES = {"subprocess", "ctypes", "pickle", "marshal", "multiprocessing", "sqlite3"}
-# Who sends a skill's files (ADR-0073): only the reporter imports it, and only its `_send_skills`
-# lets it send, with what a 200 to the report just sent asked for (`ways_to_the_skills`). It takes
-# files only from the walk that makes their hash.
+# What makes a skill's files ready for Fleet (ADR-0073): only the reporter imports it, and it takes files
+# only from the walk that makes their hash.
 SKILLS_MODULE = "skills.py"
-SKILLS_IMPORTS = {
-    "base64", "hashlib", "json", "logging", "time",
-    ".PLUGIN_NAME", ".contract", ".inventory", ".secret_patterns", ".transport",
+SKILLS_IMPORTS = {"base64", "hashlib", ".contract", ".inventory", ".secret_patterns"}
+# What cron jobs do and why they failed (ADR-0074). These two hold the texts and the scripts, and by
+# their imports can neither send nor write nor log them.
+JOBS_IMPORTS = {
+    "jobs.py": {
+        "datetime", "hashlib", "json", "json.decoder", "re", "urllib.parse",
+        ".chat_ids", ".contract", ".job_scripts", ".schedules", ".secret_patterns",
+    },
+    "job_scripts.py": {"os", "stat"},
 }
+# Who sends both: only the reporter imports it, and only its `_send_asked` lets it send, with what a 200
+# to the report just sent asked for (`ways_to_the_uploads`). It cannot make any content itself: it
+# knows neither module above, nor any way to a file.
+UPLOADS_MODULE = "uploads.py"
+UPLOADS_IMPORTS = {"json", "logging", "time", ".PLUGIN_NAME", ".contract", ".transport"}
 EXCLUSIVE_KINDS = (
     "MemoryProvider", "register_memory_provider", "CronScheduler", "register_cron_scheduler",
     "ComputerUseProvider", "register_computer_use_provider", "ProviderProfile",
@@ -220,33 +231,54 @@ def ways_to_the_updater(path):
     return found
 
 
-def ways_to_the_skills(path):
-    """What the reporter's source does with a skill's files but the one way ADR-0073 allows, as a
-    list of what is missing or too much."""
+def ways_to_the_uploads(path):
+    """What the reporter's source does with a skill's files and a cron job's texts but the one way
+    ADR-0073 and ADR-0074 allow, as a list of what is missing or too much."""
     tree = ast.parse(path.read_text("utf-8"), filename=str(path))
+    nothing = "self._jobs_wanted, self._skills_wanted, self._places = [], [], {}"
     allowed = {
         "__init__": {
-            "self._skills = skills.Sender(self._may_send_skills, self._stop.is_set, backoff_seconds)",
-            "self._wanted, self._places = [], {}",
+            "self._job_sender = uploads.Sender(uploads.JOB, self._may_send_jobs, stopped, backoff_seconds)",
+            "self._skill_sender = uploads.Sender("
+            "uploads.SKILL, self._may_send_skills, stopped, backoff_seconds)",
+            nothing,
+            "self._jobs = jobs.Contents()",
         },
-        "_held_cycle": {"self._send_skills(directory, enrolment)"},
-        "_send_skills": {
-            "hashes, places, self._wanted, self._places = self._wanted, self._places, [], {}",
-            "answer = self._skills.send(enrolment, hashes, places, USER_AGENT)",
+        "cycle": {"self._jobs.forget()"},
+        "_held_cycle": {"self._send_asked(directory, enrolment)"},
+        "_send_asked": {
+            "began, end = time.monotonic(), uploads.round_end()",
+            "answer = self._job_sender.send("
+            "enrolment, self._jobs_wanted, self._jobs.content, USER_AGENT, end)",
+            "answer = self._skill_sender.send("
+            "enrolment, self._skills_wanted, self._skill_content, USER_AGENT, end)",
+            nothing,
         },
-        "_recall": {"self._skills.forget()"},
+        "_skill_content": {"return skills.content(self._places.get(digest), digest)"},
+        "_recall": {
+            "self._job_sender.forget()", "self._skill_sender.forget()", "self._jobs.forget()",
+        },
+        "_token_refused": {"self._jobs.forget()"},
         "_report": {
-            "self._wanted, self._places = [], {}",
-            "self._wanted = skills.wanted(answer.body)",
+            nothing,
+            "contents = self._jobs if self._share_jobs() else None",
+            "self._jobs.forget()",
+            "self._skills_wanted = uploads.wanted(answer.body, uploads.SKILL)",
             "self._places = skills.offered(body, places)",
+            "self._jobs_wanted = uploads.wanted(answer.body, uploads.JOB)",
         },
-    }
+    }  # fmt: skip
     # As this Python writes them: versions differ in the brackets of a tuple.
     allowed = {
-        name: {ast.unparse(ast.parse(text)) for text in texts} for name, texts in allowed.items()
-    }
+        name: {ast.unparse(ast.parse(text)) for text in texts}
+        if name != "_skill_content" else texts
+        for name, texts in allowed.items()
+    }  # fmt: skip
     after_a_200 = "answer.status == 200 and answer.body is not None"
-    names = re.compile(r"\bskills\.|_skills\.|self\._(?:skills|wanted|places)\b|_send_skills\(")
+    names = re.compile(
+        r"\b(?:skills|uploads|jobs)\.|_sender\b|self\._(?:jobs|jobs_wanted|skills_wanted|places)\b"
+        r"|_send_asked\(|_skill_content\b"
+    )
     found, seen = [], set()
     for function in ast.walk(tree):
         if not isinstance(function, ast.FunctionDef):
@@ -268,7 +300,9 @@ def ways_to_the_skills(path):
                 continue
             if text not in allowed.get(function.name, ()):
                 found.append((node.lineno, text))
-            elif "= skills." in text and function.name == "_report" and id(node) not in guarded:
+            elif re.search(r"= (skills|uploads)\.", text) and function.name == "_report" and (
+                id(node) not in guarded
+            ):
                 found.append((node.lineno, f"not after a 200: {text}"))
             seen.add((function.name, text))
     wanted = {(name, text) for name, texts in allowed.items() for text in texts}
@@ -352,34 +386,70 @@ class Imports(unittest.TestCase):
                 planted.write_text(text.replace(old, new))
                 self.assertNotEqual(ways_to_the_updater(planted), [])
 
-    def test_a_200_is_the_only_way_to_a_skills_files(self):
-        self.assertEqual(imported(PLUGIN / SKILLS_MODULE), SKILLS_IMPORTS)
-        readers = {p.name for p in PLUGIN.rglob("*.py") if ".skills" in imported(p)}
-        self.assertEqual(readers, {REPORTER_MODULE})
-        self.assertEqual(ways_to_the_skills(PLUGIN / REPORTER_MODULE), [])
-        text = (PLUGIN / SKILLS_MODULE).read_text("utf-8")
-        self.assertNotRegex(text, r"\b(open|read_bytes|read_text|scandir|walk)\(")
-        self.assertEqual(text.count("inventory.visible_files("), 1)
+    def test_a_200_is_the_only_way_to_what_fleet_asks_for(self):
+        for module, allowed in ((SKILLS_MODULE, SKILLS_IMPORTS), (UPLOADS_MODULE, UPLOADS_IMPORTS)):
+            self.assertEqual(imported(PLUGIN / module), allowed)
+            users = {p.name for p in PLUGIN.rglob("*.py") if f".{module[:-3]}" in imported(p)}
+            self.assertEqual(users, {REPORTER_MODULE})
+            text = (PLUGIN / module).read_text("utf-8")
+            self.assertNotRegex(text, r"\b(open|read_bytes|read_text|scandir|walk)\(")
+        self.assertEqual(ways_to_the_uploads(PLUGIN / REPORTER_MODULE), [])
+        self.assertEqual((PLUGIN / SKILLS_MODULE).read_text("utf-8").count("inventory.visible_files("), 1)
+        text = (PLUGIN / UPLOADS_MODULE).read_text("utf-8")
         self.assertEqual(text.count("transport.post("), 1)
-        # Nobody else names the address the files go to.
-        named = {p.name for p in PLUGIN.rglob("*.py") if "SKILL_CONTENTS_PATH" in p.read_text("utf-8")}
-        self.assertEqual(named, {SKILLS_MODULE, "transport.py"})
+        # Directly before it: the settings as they are now, and whether Hermes still runs this copy.
+        self.assertRegex(
+            text,
+            r"if self\._stopped\(\) or not self\._allowed\(\):\n +return None\n +try:\n"
+            r" +answer = transport\.post\(",
+        )
+        # Nobody else names the addresses the contents go to.
+        for address in ("SKILL_CONTENTS_PATH", "JOB_CONTENTS_PATH"):
+            named = {p.name for p in PLUGIN.rglob("*.py") if address in p.read_text("utf-8")}
+            self.assertEqual(named, {UPLOADS_MODULE, "transport.py"})
 
-    def test_every_other_way_from_the_reporter_to_a_skills_files_is_found(self):
+    def test_every_other_way_from_the_reporter_to_an_upload_is_found(self):
         text = (PLUGIN / REPORTER_MODULE).read_text("utf-8")
         for old, new in (
-            ("skills.wanted(answer.body)", "list(places)"),
+            ("uploads.wanted(answer.body, uploads.SKILL)", "list(places)"),
+            ("uploads.wanted(answer.body, uploads.JOB)", "list(self._jobs.texts)"),
             ("skills.offered(body, places)", "places"),
-            ("self._skills.send(enrolment, hashes, places, USER_AGENT)",
-             "self._skills.send(enrolment, list(places), places, USER_AGENT)"),
+            ("enrolment, self._skills_wanted, self._skill_content,",
+             "enrolment, list(self._places), self._skill_content,"),
+            ("enrolment, self._jobs_wanted, self._jobs.content,",
+             "enrolment, list(self._jobs.texts), self._jobs.content,"),
+            ("self._jobs if self._share_jobs() else None", "self._jobs"),
             ("answer.status == 200 and answer.body is not None", "answer.body is not None"),
-            ("self._skills.forget()", "self._skills.send(enrolment, [], {}, USER_AGENT)"),
+            ("self._skill_sender.forget()", "self._skill_sender.send(enrolment, [], None, USER_AGENT, 0)"),
+            ("self._job_sender.forget()", "self._job_sender.send(enrolment, [], None, USER_AGENT, 0)"),
         ):
             with self.subTest(new), tempfile.TemporaryDirectory() as made:
                 self.assertEqual(text.count(old), 1, old)
                 planted = Path(made) / REPORTER_MODULE
                 planted.write_text(text.replace(old, new))
-                self.assertNotEqual(ways_to_the_skills(planted), [])
+                self.assertNotEqual(ways_to_the_uploads(planted), [])
+
+    def test_what_cron_jobs_do_has_one_way_out(self):
+        for name, allowed in JOBS_IMPORTS.items():
+            self.assertEqual(imported(PLUGIN / name), allowed)
+            text = (PLUGIN / name).read_text("utf-8")
+            self.assertNotRegex(text, r"\bprint\(|\.write\w*\(|\blogg(er|ing)\b|O_(WRONLY|RDWR|CREAT)")
+        users = {p.name for p in PLUGIN.rglob("*.py") if ".job_scripts" in imported(p)}
+        self.assertEqual(users, {"jobs.py"})
+        users = {p.name for p in PLUGIN.rglob("*.py") if ".jobs" in imported(p)}
+        self.assertEqual(users, {REPORTER_MODULE})
+        for path in PLUGIN.rglob("*.py"):
+            text = path.read_text("utf-8")
+            with self.subTest(path.name):
+                if path.name != "jobs.py":
+                    self.assertNotRegex(text, r"\.texts\b")
+                # Fleet asks whoever names it: a report does so only while it holds the texts.
+                self.assertEqual(len(re.findall(r"[\"']job_contents[\"']", text)), path.name == "contract.py")
+                self.assertEqual("JOB_CONTENTS)" in text, path.name == "inventory.py")
+        self.assertIn(
+            "    if contents is not None:\n        notes.capabilities.add(contract.JOB_CONTENTS)\n",
+            (PLUGIN / "inventory.py").read_text("utf-8"),
+        )
 
     def test_only_the_updater_reaches_the_mirror_check_and_the_installer(self):
         self.assertEqual(imported(PLUGIN / UPDATER_MODULE), UPDATER_IMPORTS)
@@ -454,7 +524,7 @@ class Imports(unittest.TestCase):
 
     def test_every_hermes_import_is_in_each_tested_versions_published_api(self):
         tags = sorted(p for p in VENDORED.iterdir() if p.is_dir())
-        self.assertEqual([p.name for p in tags], ["v0.22.7", "v0.23.3", "v1.0.6"])
+        self.assertEqual([p.name for p in tags], ["v0.22.7", "v0.23.3", "v1.0.8"])
         for tag in tags:
             published = published_api(tag)
             private = {

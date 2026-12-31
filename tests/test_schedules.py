@@ -18,7 +18,7 @@ def ago(**since):
 
 
 def job(**change):
-    """A job with the fields Hermes 0.22.7, 0.23.3 and 1.0.6 write for a new one."""
+    """A job with the fields Hermes 0.22.7, 0.23.3 and 1.0.8 write for a new one."""
     return {
         "id": "2629ae742937",
         "name": "Tägliche Prüfung",
@@ -312,7 +312,7 @@ class Room(Schedules):
         found = self.report()["schedules"]
         self.assertEqual([j["id"] for j in found["jobs"][:20]], [f"on{i}" for i in range(20)])
         self.assertEqual(len(found["jobs"]) + found["unlisted_count"], 110)
-        self.assertLessEqual(len(json.dumps(found, separators=(",", ":"))), 16 * 1024)
+        self.assertLessEqual(len(json.dumps(found, separators=(",", ":"))), 32 * 1024)
 
     def test_they_push_no_skill_out_of_a_full_report(self):
         for index in range(290):

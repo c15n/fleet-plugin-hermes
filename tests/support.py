@@ -182,7 +182,7 @@ class FakeHermes:
         found["hermes_constants"].get_hermes_home = self.home
 
         def named_profile_is_live(profile_home):
-            """As Hermes 0.22.5 to 1.0.6: a directory with an identity file, not deleted."""
+            """As Hermes 0.22.5 to 1.0.8: a directory with an identity file, not deleted."""
             home = Path(profile_home)
             markers = ("config.yaml", ".env", "SOUL.md", "profile.yaml", "auth.json", "state.db")
             deleted = home.parent / ".deleted" / home.name
@@ -447,8 +447,10 @@ class PluginCase(unittest.TestCase):
         state.write_json(profile.data_dir / state.ENROLMENT_FILE, enrolment.to_json())
         return profile
 
-    def reporter(self, profile, enabled=True, minutes=5, auto_update=True):
-        reporter = part("reporter").Reporter(profile, lambda: (enabled, minutes, auto_update))
+    def reporter(self, profile, enabled=True, minutes=5, auto_update=True, share_jobs=False):
+        reporter = part("reporter").Reporter(
+            profile, lambda: (enabled, minutes, auto_update), share_jobs=lambda: share_jobs
+        )
         self.addCleanup(self._release, reporter)
         return reporter
 

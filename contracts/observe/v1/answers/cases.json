@@ -1,5 +1,5 @@
 {
-  "description": "Shared examples of Fleet's answers to a report (ADR-0053, ADR-0060, ADR-0073): `answer` is the 200's body, `refusal` the 401's. `valid`: whether Fleet may send it, by src/contract/observe-v1.ts. `plugin`: what a plugin that knows this contract takes from it, sent or not \u2014 whether it takes a deployment's id from this answer, which `next` it follows, and how many skills it sends (`skills`, absent: none; from plugin 0.6.0 on). A field it cannot use counts as absent, never as a failure; an answer without `deployment_id` is one of an older Fleet, whose `sleep` still holds. The released plugin 0.3.0 is run against every file (tests/integration/released-plugin/).",
+  "description": "Shared examples of Fleet's answers to a report (ADR-0053, ADR-0060, ADR-0073, ADR-0074): `answer` is the 200's body, `refusal` the 401's. `valid`: whether Fleet may send it, by src/contract/observe-v1.ts. `plugin`: what a plugin that knows this contract takes from it, sent or not — whether it takes a deployment's id from this answer, which `next` it follows, and how many skills it sends (`skills`, absent: none; from plugin 0.6.0 on) and texts of jobs (`jobs`, absent: none; from plugin 0.7.0 on). A field it cannot use counts as absent, never as a failure; an answer without `deployment_id` is one of an older Fleet, whose `sleep` still holds. The released plugin 0.3.0 is run against every file (tests/integration/released-plugin/).",
   "cases": [
     {
       "file": "answer.invalid-deployment-id.json",
@@ -8,6 +8,36 @@
       "plugin": {
         "deployment_known": false,
         "next": "none"
+      }
+    },
+    {
+      "file": "answer.invalid-jobs-wanted-eleven.json",
+      "kind": "answer",
+      "valid": false,
+      "plugin": {
+        "deployment_known": true,
+        "next": "none",
+        "jobs": 0
+      }
+    },
+    {
+      "file": "answer.invalid-jobs-wanted-hash.json",
+      "kind": "answer",
+      "valid": false,
+      "plugin": {
+        "deployment_known": true,
+        "next": "none",
+        "jobs": 0
+      }
+    },
+    {
+      "file": "answer.invalid-jobs-wanted-with-sleep.json",
+      "kind": "answer",
+      "valid": false,
+      "plugin": {
+        "deployment_known": true,
+        "next": "sleep",
+        "jobs": 0
       }
     },
     {
@@ -110,6 +140,27 @@
       "plugin": {
         "deployment_known": true,
         "next": "none"
+      }
+    },
+    {
+      "file": "answer.valid-jobs-wanted.json",
+      "kind": "answer",
+      "valid": true,
+      "plugin": {
+        "deployment_known": true,
+        "next": "none",
+        "jobs": 3
+      }
+    },
+    {
+      "file": "answer.valid-skills-and-jobs-wanted.json",
+      "kind": "answer",
+      "valid": true,
+      "plugin": {
+        "deployment_known": true,
+        "next": "none",
+        "skills": 2,
+        "jobs": 10
       }
     },
     {

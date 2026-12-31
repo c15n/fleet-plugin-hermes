@@ -37,6 +37,26 @@
       "valid": false
     },
     {
+      "file": "report.invalid-job-definition.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-job-event-time.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-job-events-four.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
+      "file": "report.invalid-job-failures.json",
+      "kind": "report",
+      "valid": false
+    },
+    {
       "file": "report.invalid-missing-install-id.json",
       "kind": "report",
       "valid": false
@@ -163,6 +183,11 @@
     },
     {
       "file": "report.valid-0.3.0.json",
+      "kind": "report",
+      "valid": true
+    },
+    {
+      "file": "report.valid-job-contents.json",
       "kind": "report",
       "valid": true
     },

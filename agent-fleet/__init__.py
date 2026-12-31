@@ -8,7 +8,7 @@ changed leave only when Fleet asks for that skill (ADR-0073).
 
 import logging
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 PLUGIN_NAME = "agent-fleet"
 
 logger = logging.getLogger(__name__)

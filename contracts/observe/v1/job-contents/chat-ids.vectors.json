@@ -1,0 +1,130 @@
+{
+  "note": "How ids of chats are masked in the text of an event (ADR-0074), by the plugin before it sends one; Fleet refuses a text the rule would change. Every id is made up. Masking `masked` changes nothing.",
+  "cases": [
+    {
+      "name": "Hermes' failed delivery",
+      "text": "delivery error: Bad Request (target telegram:-1001234567890:55)",
+      "masked": "delivery error: Bad Request (target telegram:***)"
+    },
+    {
+      "name": "in the middle of a sentence",
+      "text": "live adapter send to discord:1234567890123456789 timed out",
+      "masked": "live adapter send to discord:*** timed out"
+    },
+    {
+      "name": "before a colon",
+      "text": "2 media attachment(s) not delivered to slack:C0123ABCDEF: boom",
+      "masked": "2 media attachment(s) not delivered to slack:***: boom"
+    },
+    {
+      "name": "a list of targets",
+      "text": "no delivery target resolved for deliver=telegram:-100123,signal:+4915112345678; skipped",
+      "masked": "no delivery target resolved for deliver=telegram:***,signal:***; skipped"
+    },
+    {
+      "name": "a thread by its name",
+      "text": "configured thread_id 17585 for telegram:-1001234567890 was not found",
+      "masked": "configured thread_id *** for telegram:*** was not found"
+    },
+    {
+      "name": "a room and its profile",
+      "text": "deliver to room:0a1b2c@work instead",
+      "masked": "deliver to room:*** instead"
+    },
+    {
+      "name": "a platform Fleet does not know",
+      "text": "delivery to pager:4711 failed: x",
+      "masked": "delivery to pager:*** failed: x"
+    },
+    {
+      "name": "LINE, by the sentence",
+      "text": "(target line:U0123456789abcdef)",
+      "masked": "(target line:***)"
+    },
+    {
+      "name": "upper case",
+      "text": "Telegram:12345 is gone",
+      "masked": "Telegram:*** is gone"
+    },
+    {
+      "name": "WhatsApp",
+      "text": "whatsapp:4915112345678@s.whatsapp.net and 4915112345678-1600000000@g.us",
+      "masked": "whatsapp:*** and ***"
+    },
+    {
+      "name": "Matrix",
+      "text": "send to matrix:!AbCdEf:example.org failed; !AbCdEf:example.org",
+      "masked": "send to matrix:*** failed; ***"
+    },
+    {
+      "name": "Python's repr",
+      "text": "{'chat_id': '-100123', 'thread_id': None}",
+      "masked": "{'chat_id': '***', 'thread_id': None}"
+    },
+    {
+      "name": "JSON",
+      "text": "{\"chat_id\": 4711, \"message_thread_id\":\"55\"}",
+      "masked": "{\"chat_id\": ***, \"message_thread_id\":\"***\"}"
+    },
+    {
+      "name": "in an address",
+      "text": "https://api.example.com/send?chat_id=-100123&text=a",
+      "masked": "https://api.example.com/send?chat_id=***&text=a"
+    },
+    {
+      "name": "a group alone",
+      "text": "chat not found: -1001234567890.",
+      "masked": "chat not found: ***."
+    },
+    {
+      "name": "a telephone number",
+      "text": "no session for +4915112345678",
+      "masked": "no session for ***"
+    },
+    {
+      "name": "an e-mail address",
+      "text": "refused: erika@example.com",
+      "masked": "refused: ***"
+    },
+    {
+      "name": "Slack's id alone",
+      "text": "channel C0123ABCDEF is archived",
+      "masked": "channel *** is archived"
+    },
+    {
+      "name": "masked already",
+      "text": "(target telegram:***) chat_id=*** to pager:***",
+      "masked": "(target telegram:***) chat_id=*** to pager:***"
+    },
+    {
+      "name": "masked and cut",
+      "text": "delivery failed (target telegram:**",
+      "masked": "delivery failed (target telegram:**"
+    },
+    {
+      "name": "nothing to mask",
+      "text": "telegram: Bad Request: chat not found; chat_id is missing",
+      "masked": "telegram: Bad Request: chat not found; chat_id is missing"
+    },
+    {
+      "name": "a line, a time and a code",
+      "text": "File \"/x/a.py\", line:12, 2026-12-28T10:13:10.714030+01:00, exit code -9",
+      "masked": "File \"/x/a.py\", line:12, 2026-12-28T10:13:10.714030+01:00, exit code -9"
+    },
+    {
+      "name": "an address",
+      "text": "Failed to POST to https://api.example.com:8443/v1",
+      "masked": "Failed to POST to https://api.example.com:8443/v1"
+    },
+    {
+      "name": "beyond ASCII",
+      "text": "Zustellung an telegram:-100123 schlug fehl – Müller 🎉",
+      "masked": "Zustellung an telegram:*** schlug fehl – Müller 🎉"
+    },
+    {
+      "name": "nothing",
+      "text": "",
+      "masked": ""
+    }
+  ]
+}
